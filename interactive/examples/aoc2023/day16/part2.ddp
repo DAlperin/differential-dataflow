@@ -1,0 +1,138 @@
+-- AoC 2023 day 16 part 2: best edge seed. Beams tagged by source (sd, si).
+-- Mirrors the slt exactly, including its 'u' seeds sitting at row=MAX(c).
+-- input 0: (row, col, code) 1-indexed
+
+let raw(row, col, code ;) = input 0;
+let cells(row, col ; code) = raw | key(row, col ; code);
+
+let shift(dir, symbol ; dr, dc, next_dir) =
+    cells
+    | key(;)
+    | distinct
+    | flatmap(
+        list(
+            tuple(0, 46, 0, 1, 0),
+            tuple(0, 45, 0, 1, 0),
+            tuple(0, 124, 1, 0, 3),
+            tuple(0, 124, -1, 0, 2),
+            tuple(0, 47, -1, 0, 2),
+            tuple(0, 92, 1, 0, 3),
+            tuple(1, 46, 0, -1, 1),
+            tuple(1, 45, 0, -1, 1),
+            tuple(1, 124, 1, 0, 3),
+            tuple(1, 124, -1, 0, 2),
+            tuple(1, 47, 1, 0, 3),
+            tuple(1, 92, -1, 0, 2),
+            tuple(2, 46, -1, 0, 2),
+            tuple(2, 45, 0, 1, 0),
+            tuple(2, 45, 0, -1, 1),
+            tuple(2, 124, -1, 0, 2),
+            tuple(2, 47, 0, 1, 0),
+            tuple(2, 92, 0, -1, 1),
+            tuple(3, 46, 1, 0, 3),
+            tuple(3, 45, 0, 1, 0),
+            tuple(3, 45, 0, -1, 1),
+            tuple(3, 124, 1, 0, 3),
+            tuple(3, 47, 0, -1, 1),
+            tuple(3, 92, 0, 1, 0)
+        )
+    )
+    | key(item[0], item[1] ; item[2], item[3], item[4]);
+
+let rows(row ;) =
+    cells
+    | map(row ;)
+    | distinct;
+let cols(col ;) =
+    cells
+    | map(col ;)
+    | distinct;
+let minc(; col) =
+    cells
+    | key(; col)
+    | min;
+let maxc(; col) =
+    cells
+    | key(; 1000000 - col)
+    | as (; complement)
+    | min
+    | map(; 1000000 - complement);
+let minr(; row) =
+    cells
+    | key(; row)
+    | min;
+
+let seeds(row, col, dir, source_dir, source_index ;) =
+    (
+        (
+            rows
+            | key(; row)
+        ) as row
+        | join(minc as edge, (row.row, edge.col, 0, 0, row.row ;))
+    ) + (
+        (
+            rows
+            | key(; row)
+        ) as row
+        | join(maxc as edge, (row.row, edge.col, 1, 1, row.row ;))
+    ) + (
+        (
+            cols
+            | key(; col)
+        ) as col
+        | join(minr as edge, (edge.row, col.col, 3, 3, col.col ;))
+    ) + (
+        (
+            cols
+            | key(; col)
+        ) as col
+        | join(maxc as edge, (edge.col, col.col, 2, 2, col.col ;))
+    );
+-- key (r, c, dir, sd, si)
+
+beam: {
+    let onsym(dir, symbol ; row, col, source_dir, source_index) =
+        (
+            l
+            | map(row, col ; dir, source_dir, source_index)
+        ) as beam
+        | join(
+            cells as cell,
+            (beam.dir, cell.code ; beam.row, beam.col, beam.source_dir, beam.source_index)
+        );
+    -- (dir, sym ; r, c, sd, si)
+    let next(row, col, dir, source_dir, source_index ;) =
+        onsym as beam
+        | join(
+            shift as step,
+            (
+                beam.row + step.dr,
+                beam.col + step.dc,
+                step.next_dir,
+                beam.source_dir,
+                beam.source_index ;
+            )
+        );
+    var l(row, col, dir, source_dir, source_index ;) = seeds + next | distinct;
+}
+
+let energized(source_dir, source_index ; count) =
+    (
+        beam::l
+        | map(row, col ; source_dir, source_index)
+    ) as beam
+    | join(cells as cell, (beam.row, beam.col, beam.source_dir, beam.source_index ;))
+    | distinct
+    | as (row, col, source_dir, source_index ;)
+    | map(source_dir, source_index ;)
+    | count;
+-- (sd, si ; n)
+
+export "result" =
+    energized
+    | key(; 1000000 - count)
+    | as (; complement)
+    | min
+    | map(; 1000000 - complement)
+    | arrange
+    | inspect(part2);

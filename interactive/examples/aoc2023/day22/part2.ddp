@@ -1,0 +1,119 @@
+-- AoC 2023 day 22 part 2: transitive falls -- (a, b) when every supporter of b
+-- falls with a; count pairs.
+-- input 0: (r, x1,y1,z1, x2,y2,z2)
+
+-- slt's generate_series drops bricks with ANY reversed axis; mirror that.
+let raw(id, xlo, ylo, zlo, xhi, yhi, zhi ;) = input 0;
+let bricks(id ; xlo, ylo, zlo, xhi, yhi, zhi) =
+    raw
+    | filter(xlo <= xhi && ylo <= yhi && zlo <= zhi)
+    | key(id ; xlo, ylo, zlo, xhi, yhi, zhi);
+-- (r ; xlo, ylo, zlo, xhi, yhi, zhi)
+
+let bu(; id, xlo, ylo, zlo, xhi, yhi, zhi) = bricks | key(; id, xlo, ylo, zlo, xhi, yhi, zhi);
+let ovl(lower ; upper, height) =
+    bu as lower_brick
+    | join(
+        bu as upper_brick,
+        (
+            lower_brick.id,
+            upper_brick.id ;
+            (
+                if(lower_brick.xlo > upper_brick.xlo, lower_brick.xlo, upper_brick.xlo) <= if(
+                    lower_brick.xhi < upper_brick.xhi,
+                    lower_brick.xhi,
+                    upper_brick.xhi
+                )
+            )
+                && (
+                if(lower_brick.ylo > upper_brick.ylo, lower_brick.ylo, upper_brick.ylo) <= if(
+                    lower_brick.yhi < upper_brick.yhi,
+                    lower_brick.yhi,
+                    upper_brick.yhi
+                )
+            ) && (lower_brick.zlo < upper_brick.zlo),
+            lower_brick.zhi - lower_brick.zlo + 1
+        )
+    )
+    | as (lower, upper ; overlaps, height)
+    | filter(overlaps == 1)
+    | map(lower ; upper, height);
+-- (lower ; upper, height_lower) for xy-overlapping pairs
+
+-- resting z per brick, stored negated (mz = BIG - z) so `min` computes max
+rests: {
+    let lifted(id ; rest) =
+        rest as base
+        | join(ovl as overlap, (overlap.upper ; base.rest - overlap.height));
+    var rest(id ; rest) = (bricks | map(id ; 999999)) + lifted | min;
+}
+let rest(id ; rest) = rests::rest;
+-- (r ; BIG - resting z), BIG = 1000000
+
+-- direct supports: rest_top(lower) + 1 == rest_z(upper)
+let s1(upper ; lower, required) =
+    ovl as overlap
+    | join(rest as lower_rest, (overlap.upper ; overlap.lower, lower_rest.rest - overlap.height));
+-- (upper ; lower, required mz_upper)
+let sup(lower, upper ;) =
+    s1 as candidate
+    | join(
+        rest as upper_rest,
+        (candidate.lower, candidate.upper, candidate.required == upper_rest.rest ;)
+    )
+    | as (lower, upper, matches ;)
+    | filter(matches == 1)
+    | map(lower, upper ;);
+-- (lower, upper)
+
+let uniq2(upper ;) =
+    sup
+    | map(upper ;)
+    | count
+    | filter(count == 1)
+    | map(upper ;);
+
+let supL(lower ; upper) = sup | map(lower ; upper);
+let supcnt(brick ; supporters) =
+    sup
+    | map(upper ;)
+    | count
+    | as (brick ; supporters);
+let seed(a, b ;) =
+    (
+        sup
+        | map(upper ; lower)
+    ) as support
+    | join(uniq2 as unique, (support.lower, support.upper ;));
+-- (a, b): b uniquely supported by a
+
+trans: {
+    let fell(a, b ; count) =
+        (
+            st
+            | map(b ; a)
+        ) as falling
+        | join(supL as direct, (falling.a, direct.upper ;))
+        | count;
+    -- (a, b ; #supporters of b falling with a)
+    let full(a, b ;) =
+        (
+            fell
+            | map(b ; a, count)
+        ) as falling
+        | join(
+            supcnt as support_count,
+            (falling.a, falling.b, falling.count == support_count.supporters ;)
+        )
+        | as (a, b, all_supporters_fell ;)
+        | filter(all_supporters_fell == 1)
+        | map(a, b ;);
+    var st(a, b ;) = seed + full | distinct;
+}
+
+export "result" =
+    trans::st
+    | key(;)
+    | count
+    | arrange
+    | inspect(part2);

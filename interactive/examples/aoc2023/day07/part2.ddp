@@ -1,0 +1,140 @@
+-- AoC 2023 day 7 part 2: J is a joker (worth 1; joins the largest group).
+-- Doubled pair-count type: hi=0 p=2 2p=4 3=6 FH=8 4=12 5=20; jokers add
+-- (g1+j)(g1+j-1) - g1(g1-1). No scalar let: stage via successive maps.
+-- input 0: (id, c1..c5, bid) charcodes
+
+let raw(id, c1, c2, c3, c4, c5, bid ;) = input 0;
+let stage(; id, pair_count, jokers, largest, v1, v2, v3, v4, v5, bid) =
+    raw
+    | key(
+        ; id,
+        -- doubled non-joker pair count
+        2 * (
+            ((c1 == c2) && (c1 != 74)) + ((c1 == c3) && (c1 != 74)) + ((c1 == c4) && (c1 != 74))
+                + ((c1 == c5) && (c1 != 74)) + ((c2 == c3) && (c2 != 74))
+                + ((c2 == c4) && (c2 != 74)) + ((c2 == c5) && (c2 != 74))
+                + ((c3 == c4) && (c3 != 74)) + ((c3 == c5) && (c3 != 74))
+                + ((c4 == c5) && (c4 != 74))
+        ),
+        -- joker count
+        (c1 == 74) + (c2 == 74) + (c3 == 74) + (c4 == 74) + (c5 == 74),
+        -- largest non-joker group
+        fold(
+            list(
+                if(c1 == 74, 0, 1 + (c2 == c1) + (c3 == c1) + (c4 == c1) + (c5 == c1)),
+                if(c2 == 74, 0, 1 + (c1 == c2) + (c3 == c2) + (c4 == c2) + (c5 == c2)),
+                if(c3 == 74, 0, 1 + (c1 == c3) + (c2 == c3) + (c4 == c3) + (c5 == c3)),
+                if(c4 == 74, 0, 1 + (c1 == c4) + (c2 == c4) + (c3 == c4) + (c5 == c4)),
+                if(c5 == 74, 0, 1 + (c1 == c5) + (c2 == c5) + (c3 == c5) + (c4 == c5))
+            ),
+            0,
+            (best, group) => if(group > best, group, best)
+        ),
+        if(
+            c1 == 74,
+            1,
+            if(c1 < 58, c1 - 48, if(c1 == 84, 10, if(c1 == 81, 12, if(c1 == 75, 13, 14))))
+        ),
+        if(
+            c2 == 74,
+            1,
+            if(c2 < 58, c2 - 48, if(c2 == 84, 10, if(c2 == 81, 12, if(c2 == 75, 13, 14))))
+        ),
+        if(
+            c3 == 74,
+            1,
+            if(c3 < 58, c3 - 48, if(c3 == 84, 10, if(c3 == 81, 12, if(c3 == 75, 13, 14))))
+        ),
+        if(
+            c4 == 74,
+            1,
+            if(c4 < 58, c4 - 48, if(c4 == 84, 10, if(c4 == 81, 12, if(c4 == 75, 13, 14))))
+        ),
+        if(
+            c5 == 74,
+            1,
+            if(c5 < 58, c5 - 48, if(c5 == 84, 10, if(c5 == 81, 12, if(c5 == 75, 13, 14))))
+        ),
+        bid
+    );
+-- (; id, pc2, j, g1, v1..v5, bid)
+
+let hands(; id, kind, v1, v2, v3, v4, v5, bid) =
+    stage
+    | map(
+        ; id,
+        pair_count + (largest + jokers) * (largest + jokers - 1) - largest * (largest - 1),
+        v1,
+        v2,
+        v3,
+        v4,
+        v5,
+        bid
+    );
+-- (; id, type2, v1..v5, bid)
+
+let less(left_is_less, right_id ;) =
+    hands as left
+    | join(
+        hands as right,
+        (
+            if(
+                left.kind < right.kind,
+                1,
+                if(
+                    left.kind > right.kind,
+                    0,
+                    if(
+                        left.v1 < right.v1,
+                        1,
+                        if(
+                            left.v1 > right.v1,
+                            0,
+                            if(
+                                left.v2 < right.v2,
+                                1,
+                                if(
+                                    left.v2 > right.v2,
+                                    0,
+                                    if(
+                                        left.v3 < right.v3,
+                                        1,
+                                        if(
+                                            left.v3 > right.v3,
+                                            0,
+                                            if(
+                                                left.v4 < right.v4,
+                                                1,
+                                                if(
+                                                    left.v4 > right.v4,
+                                                    0,
+                                                    if(left.v5 < right.v5, 1, 0)
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            ),
+            right.id ;
+        )
+    );
+
+let ranks(id ; count) =
+    less
+    | filter(left_is_less == 1)
+    | map(right_id ;)
+    | count;
+let bids(id ; bid) = hands | map(id ; bid);
+let above(id ; winnings) = ranks as rank | join(bids as wager, (rank.id ; rank.count * wager.bid));
+
+export "result" =
+    above + bids
+    | key(; winnings)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

@@ -1,0 +1,95 @@
+-- AoC 2023 day 22 part 1: bricks fall (interval overlap + max-rest fixpoint);
+-- count bricks that uniquely support nothing.
+-- input 0: (r, x1,y1,z1, x2,y2,z2)
+
+-- slt's generate_series drops bricks with ANY reversed axis; mirror that.
+let raw(id, xlo, ylo, zlo, xhi, yhi, zhi ;) = input 0;
+let bricks(id ; xlo, ylo, zlo, xhi, yhi, zhi) =
+    raw
+    | filter(xlo <= xhi && ylo <= yhi && zlo <= zhi)
+    | key(id ; xlo, ylo, zlo, xhi, yhi, zhi);
+-- (r ; xlo, ylo, zlo, xhi, yhi, zhi)
+
+let bu(; id, xlo, ylo, zlo, xhi, yhi, zhi) = bricks | key(; id, xlo, ylo, zlo, xhi, yhi, zhi);
+let ovl(lower ; upper, height) =
+    bu as lower_brick
+    | join(
+        bu as upper_brick,
+        (
+            lower_brick.id,
+            upper_brick.id ;
+            (
+                if(lower_brick.xlo > upper_brick.xlo, lower_brick.xlo, upper_brick.xlo) <= if(
+                    lower_brick.xhi < upper_brick.xhi,
+                    lower_brick.xhi,
+                    upper_brick.xhi
+                )
+            )
+                && (
+                if(lower_brick.ylo > upper_brick.ylo, lower_brick.ylo, upper_brick.ylo) <= if(
+                    lower_brick.yhi < upper_brick.yhi,
+                    lower_brick.yhi,
+                    upper_brick.yhi
+                )
+            ) && (lower_brick.zlo < upper_brick.zlo),
+            lower_brick.zhi - lower_brick.zlo + 1
+        )
+    )
+    | as (lower, upper ; overlaps, height)
+    | filter(overlaps == 1)
+    | map(lower ; upper, height);
+-- (lower ; upper, height_lower) for xy-overlapping pairs
+
+-- resting z per brick, stored negated (mz = BIG - z) so `min` computes max
+rests: {
+    let lifted(id ; rest) =
+        rest as base
+        | join(ovl as overlap, (overlap.upper ; base.rest - overlap.height));
+    var rest(id ; rest) = (bricks | map(id ; 999999)) + lifted | min;
+}
+let rest(id ; rest) = rests::rest;
+-- (r ; BIG - resting z), BIG = 1000000
+
+-- direct supports: rest_top(lower) + 1 == rest_z(upper)
+let s1(upper ; lower, required) =
+    ovl as overlap
+    | join(rest as lower_rest, (overlap.upper ; overlap.lower, lower_rest.rest - overlap.height));
+-- (upper ; lower, required mz_upper)
+let sup(lower, upper ;) =
+    s1 as candidate
+    | join(
+        rest as upper_rest,
+        (candidate.lower, candidate.upper, candidate.required == upper_rest.rest ;)
+    )
+    | as (lower, upper, matches ;)
+    | filter(matches == 1)
+    | map(lower, upper ;);
+-- (lower, upper)
+
+let uniq2(upper ;) =
+    sup
+    | map(upper ;)
+    | count
+    | filter(count == 1)
+    | map(upper ;);
+
+let critical(upper ;) =
+    (
+        sup
+        | map(upper ; lower)
+    ) as support
+    | join(uniq2 as unique, (support.upper ;))
+    | distinct;
+let total(; count) =
+    raw
+    | key(;)
+    | count;  -- ALL lines, per the slt
+let critical_count(; count) =
+    critical
+    | key(;)
+    | count;
+export "result" =
+    total as all_bricks
+    | join(critical_count as bad, (; all_bricks.count - bad.count))
+    | arrange
+    | inspect(part1);

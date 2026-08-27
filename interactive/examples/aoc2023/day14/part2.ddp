@@ -1,0 +1,169 @@
+-- AoC 2023 day 14 part 2: spin cycles (N,W,S,E) to the slt's recursion
+-- limit (the state converges well before). Rock sets tagged by round k;
+-- monotone accumulation, k capped at 141. Rolls are closed-form.
+-- input 0: (row, col, code) 1-indexed; 'O'=79 '#'=35 '.'=46
+
+let raw(row, col, code ;) = input 0;
+let cells(row, col ; code) = raw | key(row, col ; code);
+let rocks0(round, row, col ;) =
+    cells
+    | filter(code == 79)
+    | map(0, row, col ;);
+let cubes(row, col ;) =
+    cells
+    | filter(code == 35)
+    | map(row, col ;);
+
+let allcols(col ;) =
+    cells
+    | map(col ;)
+    | distinct;
+let allrows(row ;) =
+    cells
+    | map(row ;)
+    | distinct;
+let maxr(; max_row) =
+    cells
+    | key(; 1000000 - row)
+    | min
+    | as (; nearest)
+    | map(; 1000000 - nearest);
+let maxc(; max_col) =
+    cells
+    | key(; 1000000 - col)
+    | min
+    | as (; nearest)
+    | map(; 1000000 - nearest);
+
+-- sentinel cubes on all four borders
+let cubesX(row, col ;) =
+    cubes + (
+        allcols
+        | map(0, col ;)
+    ) + (
+        allcols
+        | key(; col)
+        | join(maxr, (max_row + 1, col ;))
+    ) + (
+        allrows
+        | map(row, 0 ;)
+    ) + (
+        allrows
+        | key(; row)
+        | join(maxc, (row, max_col + 1 ;))
+    );
+
+let cubcol(col ; cube_row) = cubesX | map(col ; row);
+let cubrow(row ; cube_col) = cubesX | map(row ; col);
+
+spin: {
+    let cur(round, row, col ;) = os | filter(round <= 140);
+    -- (k, r, c)
+
+    -- roll north: blocker = nearest cube above; rank among segment peers
+    let bn(round, row, col ; blocker) =
+        (
+            cur
+            | map(col ; round, row)
+        ) as rock
+        | join(cubcol as cube, (rock.col, rock.round, rock.row ; cube.cube_row))
+        | as (col, round, row ; cube_row)
+        | filter(cube_row < row)
+        | map(round, row, col ; 1000000 - cube_row)
+        | min
+        | as (round, row, col ; nearest)
+        | map(round, row, col ; 1000000 - nearest);
+    -- (k, r, c ; b)
+    let segn(round, col, blocker ; row) = bn | map(round, col, blocker ; row);
+    let osn(round, row, col ;) =
+        segn as rock
+        | join(segn as peer, (rock.round, rock.col, rock.blocker, rock.row ; peer.row))
+        | as (round, col, blocker, row ; peer_row)
+        | filter(peer_row <= row)
+        | map(round, col, blocker, row ;)
+        | count
+        | map(round, blocker + count, col ;);
+    -- (k, r', c)
+
+    -- roll west
+    let bw(round, row, col ; blocker) =
+        (
+            osn
+            | map(row ; round, col)
+        ) as rock
+        | join(cubrow as cube, (rock.row, rock.round, rock.col ; cube.cube_col))
+        | as (row, round, col ; cube_col)
+        | filter(cube_col < col)
+        | map(round, row, col ; 1000000 - cube_col)
+        | min
+        | as (round, row, col ; nearest)
+        | map(round, row, col ; 1000000 - nearest);
+    -- (k, r, c ; b)
+    let segw(round, row, blocker ; col) = bw | map(round, row, blocker ; col);
+    let osw(round, row, col ;) =
+        segw as rock
+        | join(segw as peer, (rock.round, rock.row, rock.blocker, rock.col ; peer.col))
+        | as (round, row, blocker, col ; peer_col)
+        | filter(peer_col <= col)
+        | map(round, row, blocker, col ;)
+        | count
+        | map(round, row, blocker + count ;);
+    -- (k, r, c')
+
+    -- roll south: blocker = nearest cube below; rank counts peers >= r
+    let bs(round, row, col ; blocker) =
+        (
+            osw
+            | map(col ; round, row)
+        ) as rock
+        | join(cubcol as cube, (rock.col, rock.round, rock.row ; cube.cube_row))
+        | as (col, round, row ; cube_row)
+        | filter(cube_row > row)
+        | map(round, row, col ; cube_row)
+        | min;
+    -- (k, r, c ; b)
+    let segs(round, col, blocker ; row) = bs | map(round, col, blocker ; row);
+    let oss(round, row, col ;) =
+        segs as rock
+        | join(segs as peer, (rock.round, rock.col, rock.blocker, rock.row ; peer.row))
+        | as (round, col, blocker, row ; peer_row)
+        | filter(peer_row >= row)
+        | map(round, col, blocker, row ;)
+        | count
+        | map(round, blocker - count, col ;);
+
+    -- roll east
+    let be(round, row, col ; blocker) =
+        (
+            oss
+            | map(row ; round, col)
+        ) as rock
+        | join(cubrow as cube, (rock.row, rock.round, rock.col ; cube.cube_col))
+        | as (row, round, col ; cube_col)
+        | filter(cube_col > col)
+        | map(round, row, col ; cube_col)
+        | min;
+    -- (k, r, c ; b)
+    let sege(round, row, blocker ; col) = be | map(round, row, blocker ; col);
+    let ose(round, row, col ;) =
+        sege as rock
+        | join(sege as peer, (rock.round, rock.row, rock.blocker, rock.col ; peer.col))
+        | as (round, row, blocker, col ; peer_col)
+        | filter(peer_col >= col)
+        | map(round, row, blocker, col ;)
+        | count
+        | map(round + 1, row, blocker - count ;);
+    -- (k+1, r, c'): next round
+
+    var os(round, row, col ;) = rocks0 + ose | distinct;
+}
+
+let final(round, row, col ;) = spin::os | filter(round == 141);
+export "result" =
+    final
+    | map(; row)
+    | join(maxr, (; 1 + max_row - row))
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

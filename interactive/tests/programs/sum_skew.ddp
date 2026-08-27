@@ -14,12 +14,15 @@
 -- premise that `hash` forced the row-wise path and so exercised the data-derived derivation
 -- separately. `hash` now lowers, the two copies became one program twice, and the surviving
 -- one is this.)
-con Rare(1)   = 0;
+con Rare(1) = 0;
 con Common(1) = 1;
 
 let pairs = input 0 | key($0[0] ; $0[1]);
 
-let onlyRare   = pairs | map( $0[0] ; Rare($1[0]) );
-let onlyCommon = pairs | map( $0[0] ; Common($1[0]) );
+let onlyRare = pairs | map($0[0] ; Rare($1[0]));
+let onlyCommon = pairs | map($0[0] ; Common($1[0]));
 
-export "result" = (onlyRare + onlyCommon) | arrange | inspect(total);
+export "result" =
+    (onlyRare + onlyCommon)
+    | arrange
+    | inspect(total);

@@ -1,0 +1,140 @@
+-- AoC 2023 day 18 part 2: directions/steps decoded from the hex color.
+-- last hex digit: 0=R 1=D 2=L 3=U; first five = steps.
+-- input 0: (line, dircode, steps, h1..h6)
+
+let raw(line, dircode, steps, h1, h2, h3, h4, h5, h6 ;) = input 0;
+let instr(line ; dr, dc, steps) =
+    raw
+    | key(
+        line ;
+        if(h6 == 51, -1, if(h6 == 49, 1, 0)),
+        if(h6 == 50, -1, if(h6 == 48, 1, 0)),
+        (
+            (
+                ((if(h1 <= 57, h1 - 48, h1 - 87)) * 16 + if(h2 <= 57, h2 - 48, h2 - 87)) * 16
+                    + if(h3 <= 57, h3 - 48, h3 - 87)
+            ) * 16 + if(h4 <= 57, h4 - 48, h4 - 87)
+        ) * 16 + if(h5 <= 57, h5 - 48, h5 - 87)
+    );
+
+path: {
+    let step(line, row, col ;) =
+        (
+            p
+            | map(line ; row, col)
+        ) as previous
+        | join(
+            instr as instruction,
+            (
+                previous.line + 1,
+                previous.row + instruction.dr * instruction.steps,
+                previous.col + instruction.dc * instruction.steps ;
+            )
+        );
+    var p(line, row, col ;) = (instr | filter(line == 1) | map(1, 0, 0 ;)) + step | distinct;
+}
+
+let terms(; term) =
+    (
+        path::p
+        | map(line + 1 ; row, col)
+    ) as next
+    | join(
+        (
+            path::p
+            | map(line ; row, col)
+        ) as current,
+        (; (next.row + current.row) * (next.col - current.col))
+    );
+let s(; area2) =
+    terms
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | as (; signed_area2)
+    | map(; if(signed_area2 < 0, 0 - signed_area2, signed_area2));
+let perim(; perimeter) =
+    instr
+    | key(; steps)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]));
+let n(; numerator) = s | join(perim, (; area2 + perimeter));
+-- (; |S| + P), even; halve by binary decomposition (no division)
+
+let powtab(index ; power) =
+    instr
+    | key(;)
+    | distinct
+    | flatmap(
+        list(
+            549755813888,
+            274877906944,
+            137438953472,
+            68719476736,
+            34359738368,
+            17179869184,
+            8589934592,
+            4294967296,
+            2147483648,
+            1073741824,
+            536870912,
+            268435456,
+            134217728,
+            67108864,
+            33554432,
+            16777216,
+            8388608,
+            4194304,
+            2097152,
+            1048576,
+            524288,
+            262144,
+            131072,
+            65536,
+            32768,
+            16384,
+            8192,
+            4096,
+            2048,
+            1024,
+            512,
+            256,
+            128,
+            64,
+            32,
+            16,
+            8,
+            4,
+            2,
+            1
+        )
+    )
+    | key(position ; item);
+-- (i ; 2^(39-i))
+
+halve: {
+    let next(index, remainder, half ;) =
+        (
+            st
+            | map(index ; remainder, half)
+        ) as state
+        | join(
+            powtab as bit,
+            (
+                state.index + 1,
+                if(
+                    state.remainder >= 2 * bit.power,
+                    state.remainder - 2 * bit.power,
+                    state.remainder
+                ),
+                if(state.remainder >= 2 * bit.power, state.half + bit.power, state.half) ;
+            )
+        );
+    var st(index, remainder, half ;) = (n | map(0, numerator, 0 ;)) + next | distinct;
+}
+
+export "result" =
+    halve::st
+    | filter(index == 40)
+    | key(; half + 1)
+    | arrange
+    | inspect(part2);

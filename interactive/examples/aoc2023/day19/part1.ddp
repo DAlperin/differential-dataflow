@@ -1,0 +1,63 @@
+-- AoC 2023 day 19 part 1: run each part through the workflows; first
+-- matching rule (min priority) decides; sum x+m+a+s of accepted.
+-- input 0: rules (1, state, prio, field, cmp, val, next) / parts (0, x, m, a, s, 0, 0)
+
+let raw(tag, f1, f2, f3, f4, f5, f6 ;) = input 0;
+let rulesbys(state ; priority, field, comparison, threshold, next) =
+    raw
+    | filter(tag == 1)
+    | key(f1 ; f2, f3, f4, f5, f6);
+-- (state ; prio, field, cmp, val, next)
+let parts(state, x, m, a, s ;) =
+    raw
+    | filter(tag == 0)
+    | key(0, f1, f2, f3, f4 ;);
+
+move: {
+    let mtch(state, x, m, a, s ; priority, next) =
+        (
+            mv
+            | map(state ; x, m, a, s)
+        ) as part
+        | join(
+            rulesbys as rule,
+            (
+                part.state,
+                part.x,
+                part.m,
+                part.a,
+                part.s ;
+                if(
+                    rule.comparison == 0,
+                    if(
+                        rule.field == 0,
+                        part.x,
+                        if(rule.field == 1, part.m, if(rule.field == 2, part.a, part.s))
+                    ) < rule.threshold,
+                    if(
+                        rule.field == 0,
+                        part.x,
+                        if(rule.field == 1, part.m, if(rule.field == 2, part.a, part.s))
+                    ) > rule.threshold
+                ),
+                rule.priority,
+                rule.next
+            )
+        )
+        | as (state, x, m, a, s ; matched, priority, next)
+        | filter(matched == 1)
+        | map(state, x, m, a, s ; priority, next)
+        | min;
+    -- (state,x,m,a,s ; first prio, next)
+    let moved(state, x, m, a, s ;) = mtch | map(next, x, m, a, s ;);
+    var mv(state, x, m, a, s ;) = parts + moved | distinct;
+}
+
+export "result" =
+    move::mv
+    | filter(state == -1)
+    | key(; x + m + a + s)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

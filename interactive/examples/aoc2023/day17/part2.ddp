@@ -1,0 +1,84 @@
+-- AoC 2023 day 17 part 2: ultra crucible; straight while steps<10, turns
+-- (and the goal) require steps>=4.
+-- input 0: (row, col, cost) 1-indexed
+
+let raw(row, col, cell_cost ;) = input 0;
+let cells(row, col ; cell_cost) = raw | key(row, col ; cell_cost);
+let seeds(row, col, dr, dc, steps ; cost) =
+    (
+        cells
+        | filter(row == 1 && col == 1)
+        | map(1, 1, 1, 0, 0 ; 0)
+    ) + (
+        cells
+        | filter(row == 1 && col == 1)
+        | map(1, 1, 0, 1, 0 ; 0)
+    );
+
+dijk: {
+    let straight(row, col, dr, dc, steps ; cost) =
+        (
+            mc
+            | filter(steps < 10)
+            | map(row + dr, col + dc ; dr, dc, steps, cost)
+            | as (row, col ; dr, dc, steps, cost)
+        ) as move
+        | join(
+            cells as cell,
+            (move.row, move.col, move.dr, move.dc, move.steps + 1 ; move.cost + cell.cell_cost)
+        );
+    let turna(row, col, dr, dc, steps ; cost) =
+        (
+            mc
+            | filter(steps >= 4)
+            | map(row + dc, col + dr ; dc, dr, cost)
+            | as (row, col ; dr, dc, cost)
+        ) as move
+        | join(
+            cells as cell,
+            (move.row, move.col, move.dr, move.dc, 1 ; move.cost + cell.cell_cost)
+        );
+    let turnb(row, col, dr, dc, steps ; cost) =
+        (
+            mc
+            | filter(steps >= 4)
+            | map(row - dc, col - dr ; 0 - dc, 0 - dr, cost)
+            | as (row, col ; dr, dc, cost)
+        ) as move
+        | join(
+            cells as cell,
+            (move.row, move.col, move.dr, move.dc, 1 ; move.cost + cell.cell_cost)
+        );
+    var mc(row, col, dr, dc, steps ; cost) = seeds + straight + turna + turnb | min;
+}
+
+let maxr(; row) =
+    cells
+    | key(; 1000000 - row)
+    | as (; complement)
+    | min
+    | map(; 1000000 - complement);
+let maxc(; col) =
+    cells
+    | key(; 1000000 - col)
+    | as (; complement)
+    | min
+    | map(; 1000000 - complement);
+let corner(; row, col) = maxr as row | join(maxc as col, (; row.row, col.col));
+
+export "result" =
+    (
+        dijk::mc
+        | filter(steps >= 4)
+        | key(; row, col, cost, steps)
+    ) as path
+    | join(
+        corner as target,
+        (; path.row == target.row, path.col == target.col, path.cost, path.steps)
+    )
+    | as (; at_row, at_col, cost, steps)
+    | filter(at_row && at_col)
+    | key(; cost)
+    | min
+    | arrange
+    | inspect(part2);

@@ -10,4 +10,8 @@ reach: {
     var reach = roots + proposals | distinct;
 }
 
-export "result" = reach::reach | key(;) | arrange | inspect(total);
+export "result" =
+    reach::reach
+    | key(;)
+    | arrange
+    | inspect(total);

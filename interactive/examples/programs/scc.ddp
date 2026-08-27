@@ -1,37 +1,58 @@
 -- Strongly Connected Components — pipe syntax
 -- input 0: edges (src, dst ;)
 
-let edges = input 0 | key($0[0] ; $0[1]);
-let trans = edges | key($1 ; $0);
+let raw(src, dst ;) = input 0;
+let edges(src ; dst) = raw | key(src ; dst);
+let trans(dst ; src) = edges | map(dst ; src);
 
 outer: {
-    let scc = edges + trim;
+    let scc(src ; dst) = edges + trim;
 
     fwd: {
-        let nodes = edges | key($1 ; $1) | enter_at($1[0]);
-        let labels = proposals + nodes | min;
-        var proposals = labels | join(scc, ($2 ; $1));
+        let nodes(node ; label) =
+            edges
+            | map(dst ; dst)
+            | as (node ; label)
+            | enter_at(label);
+        let labels(node ; label) = proposals + nodes | min;
+        var proposals(node ; label) = labels as known | join(scc as edge, (edge.dst ; known.label));
     }
 
-    let trim_fwd = edges
-        | join(fwd::labels, ($1 ; $0, $2))
-        | join(fwd::labels, ($0 ; $1, $2))
-        | filter($1[1] == $1[2])
-        | key($0 ; $1[0]);
+    let trim_fwd(dst ; src) =
+        edges as edge
+        | join(fwd::labels as source, (edge.dst ; edge.src, source.label))
+        | as (dst ; src, source_label)
+        | join(fwd::labels as destination, (dst ; src, source_label, destination.label))
+        | as (dst ; src, source_label, destination_label)
+        | filter(source_label == destination_label)
+        | map(dst ; src);
 
     bwd: {
-        let nodes = trans | key($1 ; $1) | enter_at($1[0]);
-        let labels = proposals + nodes | min;
-        var proposals = labels | join(trim_fwd, ($2 ; $1));
+        let nodes(node ; label) =
+            trans
+            | map(src ; src)
+            | as (node ; label)
+            | enter_at(label);
+        let labels(node ; label) = proposals + nodes | min;
+        var proposals(node ; label) =
+            labels as known
+            | join(trim_fwd as edge, (edge.src ; known.label));
     }
 
-    let trim_bwd = trans
-        | join(bwd::labels, ($1 ; $0, $2))
-        | join(bwd::labels, ($0 ; $1, $2))
-        | filter($1[1] == $1[2])
-        | key($0 ; $1[0]);
+    let trim_bwd(src ; dst) =
+        trans as edge
+        | join(bwd::labels as destination, (edge.src ; edge.dst, destination.label))
+        | as (src ; dst, destination_label)
+        | join(bwd::labels as source, (src ; dst, destination_label, source.label))
+        | as (src ; dst, destination_label, source_label)
+        | filter(destination_label == source_label)
+        | map(src ; dst);
 
-    var trim = trim_bwd - edges;
+    var trim(src ; dst) = trim_bwd - edges;
 }
 
-export "result" = outer::scc | map(;) | arrange | inspect(total);
+export "result" =
+    outer::scc
+    | map(;)
+    | arrange
+    | inspect(total);

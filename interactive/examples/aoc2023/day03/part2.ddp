@@ -1,0 +1,106 @@
+-- AoC 2023 day 3 part 2: gears = '*' adjacent to exactly two part numbers;
+-- sum of the two numbers' product per gear.
+-- input 0: (row, col, charcode)
+
+let raw(row, col, code ;) = input 0;
+let cells(row, col ; code) =
+    raw
+    | filter(code != 46)
+    | key(row, col ; code);
+let numerals(row, col ; digit) =
+    cells
+    | filter(code >= 48 && code <= 57)
+    | map(row, col ; code - 48);
+let gears(row, col ; code) = cells | filter(code == 42);
+
+let has_left(row, col ; digit) =
+    (
+        numerals
+        | map(row, col + 1 ; digit)
+        | as (row, col ; digit)
+    ) as left
+    | join(numerals as current, (left.row, left.col ; current.digit));
+let starts(row, col ; digit) = numerals - has_left;
+
+runs: {
+    let grow(row, start, end, value ;) =
+        (
+            run
+            | map(row, end ; start, value)
+        ) as partial
+        | join(
+            numerals as digit,
+            (partial.row, partial.start, partial.end + 1, partial.value * 10 + digit.digit ;)
+        );
+    var run(row, start, end, value ;) =
+        (
+            starts
+            | map(row, col, col + 1, digit ;)
+        ) + grow
+        | distinct;
+}
+let extendable(row, start, end, value ;) =
+    (
+        runs::run
+        | map(row, end ; start, value)
+    ) as partial
+    | join(numerals as digit, (partial.row, partial.start, partial.end, partial.value ;));
+let maximal(row, start, end, value ;) = runs::run - extendable;
+let partvals(row, start ; value) = maximal | map(row, start ; value);
+-- (row, start ; value)
+
+labels: {
+    let ext(row, col, start ;) =
+        (
+            label
+            | map(row, col + 1 ; start)
+            | as (row, col ; start)
+        ) as prior
+        | join(numerals as digit, (prior.row, prior.col, prior.start ;));
+    var label(row, col, start ;) = (starts | map(row, col, col ;)) + ext | distinct;
+}
+let labelcells(row, col ; start) = labels::label | map(row, col ; start);
+
+let gearnbrs(row, col ; gear_row, gear_col) =
+    gears
+    | flatmap(
+        list(
+            tuple(-1, -1),
+            tuple(-1, 0),
+            tuple(-1, 1),
+            tuple(0, -1),
+            tuple(0, 0),
+            tuple(0, 1),
+            tuple(1, -1),
+            tuple(1, 0),
+            tuple(1, 1)
+        )
+    )
+    | map(row + item[0], col + item[1] ; row, col);
+-- (nbr_cell ; gear)
+
+let pairs(gear_row, gear_col, part_row, part_start ;) =
+    gearnbrs as gear
+    | join(labelcells as label, (gear.gear_row, gear.gear_col, gear.row, label.start ;))
+    | distinct;
+-- key (gear_r, gear_c, part_row, part_start)
+
+let gearvals(gear_row, gear_col ; value) =
+    (
+        pairs
+        | map(part_row, part_start ; gear_row, gear_col)
+    ) as gear
+    | join(partvals as part, (gear.gear_row, gear.gear_col ; part.value));
+-- (gear ; part value)
+
+export "result" =
+    gearvals
+    | collect
+    | filter(len(values) == 2)
+    | map(; values[0][0] * values[1][0])
+    | as (; gear_ratio)
+    | key(; gear_ratio)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

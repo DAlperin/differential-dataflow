@@ -1,0 +1,92 @@
+-- AoC 2023 day 11: sum of L1 distances between galaxies after gap
+-- expansion (factor 999999). '#' = 35.
+-- input 0: (row, col, code), 1-indexed
+
+let raw(row, col, code ;) = input 0;
+let cells(row, col ; code) = raw | key(row, col ; code);
+let g(row, col ;) =
+    cells
+    | filter(code == 35)
+    | map(row, col ;);
+
+let all_rows(row ;) =
+    cells
+    | map(row ;)
+    | distinct;
+let rows_with(row ;) =
+    g
+    | map(row ;)
+    | distinct;
+let row_gaps(row ;) = all_rows - rows_with;
+let all_cols(col ;) =
+    cells
+    | map(col ;)
+    | distinct;
+let cols_with(col ;) =
+    g
+    | map(col ;)
+    | distinct;
+let col_gaps(col ;) = all_cols - cols_with;
+
+let gk(; row, col) = g | key(; row, col);
+let rgk(; gap_row) = row_gaps | key(; row);
+let cgk(; gap_col) = col_gaps | key(; col);
+
+let rcnt(row, col ; count) =
+    gk as galaxy
+    | join(rgk as gap, (galaxy.row, galaxy.col ; gap.gap_row))
+    | as (row, col ; gap_row)
+    | filter(gap_row < row)
+    | map(row, col ;)
+    | count;
+let radj(row, col ; adjustment) =
+    (
+        rcnt
+        | map(row, col ; 999999 * count)
+    )
+    + (
+        (g - (g as galaxy | join(rcnt as counts, (galaxy.row, galaxy.col ;))))
+        | map(row, col ; 0)
+    );
+let ccnt(row, col ; count) =
+    gk as galaxy
+    | join(cgk as gap, (galaxy.row, galaxy.col ; gap.gap_col))
+    | as (row, col ; gap_col)
+    | filter(gap_col < col)
+    | map(row, col ;)
+    | count;
+let cadj(row, col ; adjustment) =
+    (
+        ccnt
+        | map(row, col ; 999999 * count)
+    )
+    + (
+        (g - (g as galaxy | join(ccnt as counts, (galaxy.row, galaxy.col ;))))
+        | map(row, col ; 0)
+    );
+
+let gal(row, col ;) =
+    radj as row_adj
+    | join(cadj as col_adj, (row_adj.row + row_adj.adjustment, row_adj.col + col_adj.adjustment ;));
+let gs(; row, col) = gal | key(; row, col);
+
+let contrib(; distance) =
+    gs as a
+    | join(
+        gs as b,
+        (
+            ; if(
+                or(a.row < b.row, (a.row == b.row) && (a.col < b.col)),
+                if(a.row < b.row, b.row - a.row, a.row - b.row)
+                    + if(a.col < b.col, b.col - a.col, a.col - b.col),
+                0
+            )
+        )
+    );
+
+export "result" =
+    contrib
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

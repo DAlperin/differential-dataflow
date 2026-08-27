@@ -1,0 +1,22 @@
+-- AoC 2023 day 2 part 1: sum of game ids where every set fits 13g/12r/14b.
+-- input 0: (game, set, green, red, blue)
+
+let raw(game, set, green, red, blue ;) = input 0;
+let games(game ;) =
+    raw
+    | key(game ;)
+    | distinct;
+let bad(game ;) =
+    raw
+    | filter(not(green <= 13 && red <= 12 && blue <= 14))
+    | key(game ;)
+    | distinct;
+let good(game ;) = games - bad;
+
+export "result" =
+    good
+    | key(; game)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

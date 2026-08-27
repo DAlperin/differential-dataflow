@@ -1,0 +1,58 @@
+-- AoC 2023 day 4 part 2: cascading card copies; total card count.
+-- Copies are collection multiplicities; the cascade is a var fixpoint.
+-- input 0: (card, side, idx, value)
+
+let raw(card, side, index, value ;) = input 0;
+let winners(card, value ;) =
+    raw
+    | filter(side == 0)
+    | key(card, value ;);
+let ours(card, value ;) =
+    raw
+    | filter(side == 1)
+    | key(card, value ;);
+let matches(card ; matches) =
+    ours as ours
+    | join(winners as winners, (ours.card, ours.value ;))
+    | map(card ;)
+    | count;
+-- (card ; m): number of matching (ours, winners) pairs
+
+let cards(card ;) =
+    raw
+    | key(card ;)
+    | distinct;
+
+-- prize targets: key (card, target) for target in card+1 .. card+m
+wt: {
+    let step(card, target ;) =
+        (
+            t
+            | map(card ; target)
+        ) as current
+        | join(matches as matches, (current.card, current.target + 1, matches.matches ;))
+        | as (card, target, matches ;)
+        | filter(target <= card + matches)
+        | map(card, target ;);
+    var t(card, target ;) =
+        (
+            matches
+            | filter(matches >= 1)
+            | map(card, card + 1 ;)
+        ) + step
+        | distinct;
+}
+let wtflat(card ; target) = wt::t | map(card ; target);
+
+-- instances: multiplicity of (card ;) = copies of that card
+insts: {
+    let spawned(card ;) = inst as instances | join(wtflat as targets, (targets.target ;));
+    var inst(card ;) = cards + spawned | arrange;
+}
+
+export "result" =
+    insts::inst
+    | key(;)
+    | count
+    | arrange
+    | inspect(part2);

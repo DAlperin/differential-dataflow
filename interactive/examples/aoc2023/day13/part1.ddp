@@ -1,0 +1,84 @@
+-- AoC 2023 day 13 part 1: mirror axes. Axis before row a is valid when no
+-- row pair (x, 2a-1-x) has differing lines. Lines/columns compared as
+-- collected list values (structural ==). Sum 100*(a-1) + (c-1).
+-- input 0: (block, row, col, code), 1-indexed
+
+let raw(block, row, col, code ;) = input 0;
+let cells(block, row, col ; code) = raw | key(block, row, col ; code);
+
+let rlines(block, row ; lines) =
+    cells
+    | map(block, row ; col, code)
+    | collect;
+-- (b, r ; [(c, code)...])
+let clines(block, col ; lines) =
+    cells
+    | map(block, col ; row, code)
+    | collect;
+-- (b, c ; [(r, code)...])
+
+-- row axes ------------------------------------------------------------
+let rcand(block, axis ;) =
+    cells
+    | map(block, row ;)
+    | distinct;
+let rlk(block ; line, lines) = rlines | map(block ; row, lines);
+let t1(block, axis, line ; lines) =
+    (
+        rcand
+        | map(block ; axis)
+    ) as candidate
+    | join(rlk as line, (candidate.block, candidate.axis, line.line ; line.lines));
+-- (b, a, x ; Lx)
+let t2(block, mirror ; axis, line, lines) =
+    t1
+    | map(block, 2 * axis - 1 - line ; axis, line, lines);
+-- (b, y ; a, x, Lx)
+let rviol(block, axis ;) =
+    t2 as left
+    | join(
+        rlines as right,
+        (left.block, left.axis ; (left.line < left.mirror) && not(left.lines == right.lines))
+    )
+    | as (block, axis ; mismatch)
+    | filter(mismatch == 1)
+    | map(block, axis ;)
+    | distinct;
+-- (b, a) with a mismatched pair
+let rvalid(block, axis ;) = rcand - rviol;
+let rscore(; score) = rvalid | key(; 100 * (axis - 1));
+
+-- column axes ---------------------------------------------------------
+let ccand(block, axis ;) =
+    cells
+    | map(block, col ;)
+    | distinct;
+let clk(block ; line, lines) = clines | map(block ; col, lines);
+let s1(block, axis, line ; lines) =
+    (
+        ccand
+        | map(block ; axis)
+    ) as candidate
+    | join(clk as line, (candidate.block, candidate.axis, line.line ; line.lines));
+let s2(block, mirror ; axis, line, lines) =
+    s1
+    | map(block, 2 * axis - 1 - line ; axis, line, lines);
+let cviol(block, axis ;) =
+    s2 as left
+    | join(
+        clines as right,
+        (left.block, left.axis ; (left.line < left.mirror) && not(left.lines == right.lines))
+    )
+    | as (block, axis ; mismatch)
+    | filter(mismatch == 1)
+    | map(block, axis ;)
+    | distinct;
+let cvalid(block, axis ;) = ccand - cviol;
+let cscore(; score) = cvalid | key(; axis - 1);
+
+export "result" =
+    rscore + cscore
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

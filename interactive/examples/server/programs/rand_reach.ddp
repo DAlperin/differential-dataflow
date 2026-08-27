@@ -4,7 +4,7 @@
 -- Each iota row `(i)` becomes an edge (hash(8,i,0) ; hash(8,i,1)).
 -- input 0: roots (node ;)
 
-let edges = import "iota:12" | map( hash(8,$0[0],0) ; hash(8,$0[0],1) );
+let edges = import "iota:12" | map(hash(8, $0[0], 0) ; hash(8, $0[0], 1));
 let roots = input 0 | key($0[0] ;);
 
 reach: {

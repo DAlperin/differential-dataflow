@@ -5,10 +5,16 @@ con Node(1) = 0;
 
 let rows = input 0 | key($0[0] ; Node(list($0[0], $0[1])));
 
-let summed = rows
-    | map( $0[0] ;
-           case $1[0] {
-             Node(xs) => fold(xs, 100, xs[0] + ^0),   -- step: list[0] + element
-           } );
+let summed =
+    rows
+    | map(
+        $0[0] ;
+        case $1[0] {
+            Node(xs) => fold(xs, 100, xs[0] + ^0),  -- step: list[0] + element
+        }
+    );
 
-export "result" = summed | arrange | inspect(deep);
+export "result" =
+    summed
+    | arrange
+    | inspect(deep);

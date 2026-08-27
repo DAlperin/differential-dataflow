@@ -1,0 +1,120 @@
+-- AoC 2023 day 15 part 2: lens boxes. A label survives iff its last op is
+-- '='; slot = rank of first-op-after-last-delete among box mates.
+-- input 0: (r, l1, l2, opchar, digitcode|0); '='=61
+let raw(row, label1, label2, op, digit ;) = input 0;
+let ops(row ; label1, label2, focal) = raw | key(row ; label1, label2, if(op == 61, digit - 48, 0));
+
+let ktab(; k) =
+    ops
+    | key(;)
+    | distinct
+    | flatmap(
+        list(
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33
+        )
+    )
+    | key(; item);
+
+let opsk(label1, label2 ; row, focal) = ops | map(label1, label2 ; row, focal);
+let dels(label1, label2 ; last_delete) =
+    opsk
+    | filter(focal == 0)
+    | map(label1, label2 ; 1000000 - row)
+    | as (label1, label2 ; complement)
+    | min
+    | map(label1, label2 ; 1000000 - complement);
+-- (l1,l2 ; last delete r)
+
+let after(label1, label2 ; row, focal) =
+    opsk as op
+    | join(dels as deletion, (op.label1, op.label2 ; op.row, op.focal, deletion.last_delete))
+    | as (label1, label2 ; row, focal, last_delete)
+    | filter(row > last_delete)
+    | map(label1, label2 ; row, focal);
+let nodel(label1, label2 ; row, focal) =
+    opsk - (
+        opsk as op
+        | join(dels as deletion, (op.label1, op.label2 ; op.row, op.focal))
+    );
+let finals(label1, label2 ; row, focal) = after + nodel;
+
+let last(label1, label2 ; focal) =
+    finals
+    | map(label1, label2 ; 1000000 - row, focal)
+    | as (label1, label2 ; complement, focal)
+    | min
+    | map(label1, label2 ; focal);
+let first(label1, label2 ; first_row) =
+    finals
+    | map(label1, label2 ; row)
+    | min;
+let present(label1, label2 ; focal) = last | filter(focal > 0);
+
+-- box = HASH(label): two rounds of *17 mod 256 (relational modulo)
+let t1(; label1, label2, focal) = present | key(; label1, label2, focal);
+let h1(label1, label2 ; focal, hash1) =
+    t1 as lens
+    | join(
+        ktab as multiple,
+        (lens.label1, lens.label2 ; lens.focal, lens.label1 * 17 - 256 * multiple.k)
+    )
+    | as (label1, label2 ; focal, hash1)
+    | filter(hash1 >= 0 && hash1 < 256);
+let t2(; label1, label2, focal, total) = h1 | key(; label1, label2, focal, (hash1 + label2) * 17);
+let hh(label1, label2 ; focal, box) =
+    t2 as lens
+    | join(ktab as multiple, (lens.label1, lens.label2 ; lens.focal, lens.total - 256 * multiple.k))
+    | as (label1, label2 ; focal, box)
+    | filter(box >= 0 && box < 256);
+
+let boxed(box ; first_row, focal) =
+    hh as lens
+    | join(first as first, (lens.box ; first.first_row, lens.focal));
+let rank(box, first_row, focal ; slot) =
+    boxed as lens
+    | join(boxed as other, (lens.box, lens.first_row, lens.focal ; other.first_row))
+    | as (box, first_row, focal ; other_row)
+    | filter(other_row <= first_row)
+    | map(box, first_row, focal ;)
+    | count;
+
+export "result" =
+    rank
+    | key(; (1 + box) * slot * focal)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

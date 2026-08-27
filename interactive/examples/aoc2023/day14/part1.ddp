@@ -1,0 +1,64 @@
+-- AoC 2023 day 14 part 1: roll rocks north; load = sum(1 + R - r).
+-- Closed form, no recursion: each 'O' lands at (nearest blocker above) +
+-- (its rank among rocks in the same blocker segment). Sentinel cubes at
+-- row 0 remove the no-blocker case; rank counts include self (no defaults).
+-- input 0: (row, col, code) 1-indexed; 'O'=79 '#'=35 '.'=46
+
+let raw(row, col, code ;) = input 0;
+let cells(row, col ; code) = raw | key(row, col ; code);
+let os(row, col ;) =
+    cells
+    | filter(code == 79)
+    | map(row, col ;);
+let cubes(row, col ;) =
+    cells
+    | filter(code == 35)
+    | map(row, col ;);
+
+let allcols(col ;) =
+    cells
+    | map(col ;)
+    | distinct;
+let cubesN(row, col ;) = cubes + (allcols | map(0, col ;));
+let cubcol(col ; cube_row) = cubesN | map(col ; row);
+
+-- nearest cube above each rock
+let b(row, col ; blocker) =
+    (
+        os
+        | map(col ; row)
+    ) as rock
+    | join(cubcol as cube, (rock.col, rock.row ; cube.cube_row))
+    | as (col, row ; cube_row)
+    | filter(cube_row < row)
+    | map(row, col ; 1000000 - cube_row)
+    | min
+    | as (row, col ; nearest)
+    | map(row, col ; 1000000 - nearest);
+-- (r, c ; b)
+
+let seg(col, blocker ; row) = b | map(col, blocker ; row);
+let cnt(col, blocker, row ; count) =
+    seg as rock
+    | join(seg as peer, (rock.col, rock.blocker, rock.row ; peer.row))
+    | as (col, blocker, row ; peer_row)
+    | filter(peer_row <= row)
+    | map(col, blocker, row ;)
+    | count;
+-- (c, b, r ; n): rank incl. self
+let rolled(row, col ;) = cnt | map(blocker + count, col ;);
+
+let maxr(; max_row) =
+    cells
+    | key(; 1000000 - row)
+    | min
+    | as (; nearest)
+    | map(; 1000000 - nearest);
+export "result" =
+    rolled
+    | map(; row)
+    | join(maxr, (; 1 + max_row - row))
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

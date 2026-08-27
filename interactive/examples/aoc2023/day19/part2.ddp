@@ -1,0 +1,132 @@
+-- AoC 2023 day 19 part 2: hypercube regions through the workflow tree.
+-- Faithful to the slt: no emptiness clamping, so impossible regions
+-- contribute negative products (their oracle answer is negative too).
+-- input 0: rules (1, state, prio, field, cmp, val, next) / parts (0, ...)
+
+let raw(tag, f1, f2, f3, f4, f5, f6 ;) = input 0;
+let rules(state, priority ; field, comparison, threshold, next) =
+    raw
+    | filter(tag == 1)
+    | key(f1, f2 ; f3, f4, f5, f6);
+-- (state, prio ; field, cmp, val, next)
+
+flow: {
+    let cur(state, priority ; xlo, xhi, mlo, mhi, alo, ahi, slo, shi) =
+        reg
+        | map(state, priority ; xlo, xhi, mlo, mhi, alo, ahi, slo, shi);
+    let b1(state, priority, xlo, xhi, mlo, mhi, alo, ahi, slo, shi ;) =
+        cur as region
+        | join(
+            rules as rule,
+            (
+                rule.next,
+                1,
+                if(
+                    (rule.field == 0) && (rule.comparison == 1),
+                    if(rule.threshold + 1 > region.xlo, rule.threshold + 1, region.xlo),
+                    region.xlo
+                ),
+                if(
+                    (rule.field == 0) && (rule.comparison == 0),
+                    if(rule.threshold - 1 < region.xhi, rule.threshold - 1, region.xhi),
+                    region.xhi
+                ),
+                if(
+                    (rule.field == 1) && (rule.comparison == 1),
+                    if(rule.threshold + 1 > region.mlo, rule.threshold + 1, region.mlo),
+                    region.mlo
+                ),
+                if(
+                    (rule.field == 1) && (rule.comparison == 0),
+                    if(rule.threshold - 1 < region.mhi, rule.threshold - 1, region.mhi),
+                    region.mhi
+                ),
+                if(
+                    (rule.field == 2) && (rule.comparison == 1),
+                    if(rule.threshold + 1 > region.alo, rule.threshold + 1, region.alo),
+                    region.alo
+                ),
+                if(
+                    (rule.field == 2) && (rule.comparison == 0),
+                    if(rule.threshold - 1 < region.ahi, rule.threshold - 1, region.ahi),
+                    region.ahi
+                ),
+                if(
+                    (rule.field == 3) && (rule.comparison == 1),
+                    if(rule.threshold + 1 > region.slo, rule.threshold + 1, region.slo),
+                    region.slo
+                ),
+                if(
+                    (rule.field == 3) && (rule.comparison == 0),
+                    if(rule.threshold - 1 < region.shi, rule.threshold - 1, region.shi),
+                    region.shi
+                ) ;
+            )
+        );
+    let b2(state, priority, xlo, xhi, mlo, mhi, alo, ahi, slo, shi ;) =
+        cur as region
+        | join(
+            rules as rule,
+            (
+                region.state,
+                region.priority + 1,
+                if(
+                    (rule.field == 0) && (rule.comparison == 0),
+                    if(rule.threshold > region.xlo, rule.threshold, region.xlo),
+                    region.xlo
+                ),
+                if(
+                    (rule.field == 0) && (rule.comparison == 1),
+                    if(rule.threshold < region.xhi, rule.threshold, region.xhi),
+                    region.xhi
+                ),
+                if(
+                    (rule.field == 1) && (rule.comparison == 0),
+                    if(rule.threshold > region.mlo, rule.threshold, region.mlo),
+                    region.mlo
+                ),
+                if(
+                    (rule.field == 1) && (rule.comparison == 1),
+                    if(rule.threshold < region.mhi, rule.threshold, region.mhi),
+                    region.mhi
+                ),
+                if(
+                    (rule.field == 2) && (rule.comparison == 0),
+                    if(rule.threshold > region.alo, rule.threshold, region.alo),
+                    region.alo
+                ),
+                if(
+                    (rule.field == 2) && (rule.comparison == 1),
+                    if(rule.threshold < region.ahi, rule.threshold, region.ahi),
+                    region.ahi
+                ),
+                if(
+                    (rule.field == 3) && (rule.comparison == 0),
+                    if(rule.threshold > region.slo, rule.threshold, region.slo),
+                    region.slo
+                ),
+                if(
+                    (rule.field == 3) && (rule.comparison == 1),
+                    if(rule.threshold < region.shi, rule.threshold, region.shi),
+                    region.shi
+                ) ;
+            )
+        );
+    var reg(state, priority, xlo, xhi, mlo, mhi, alo, ahi, slo, shi ;) =
+        (
+            rules
+            | key(;)
+            | distinct
+            | map(0, 1, 1, 4000, 1, 4000, 1, 4000, 1, 4000 ;)
+        ) + b1 + b2
+        | arrange;
+}
+
+export "result" =
+    flow::reg
+    | filter(state == -1)
+    | key(; (1 + xhi - xlo) * (1 + mhi - mlo) * (1 + ahi - alo) * (1 + shi - slo))
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

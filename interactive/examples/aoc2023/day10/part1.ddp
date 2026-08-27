@@ -1,0 +1,61 @@
+-- AoC 2023 day 10 part 1: loop length / 2 from S through mutual pipe links.
+-- codes: '-'=45 '|'=124 'F'=70 'L'=76 'J'=74 '7'=55 '.'=46 'S'=83
+-- input 0: (row, col, code), 1-indexed
+
+let raw(row, col, code ;) = input 0;
+let symbols(row, col ; code) = raw | key(row, col ; code);
+let pipes(row, col ; code) = symbols | filter(code != 46 && code != 83);
+
+let e1(row, col, next_row, next_col ;) =
+    pipes
+    | map(
+        row,
+        col,
+        if(code == 124, row - 1, if(code == 70, row + 1, if(code == 76, row - 1, row))),
+        if(code == 45, col - 1, if(code == 74, col - 1, if(code == 55, col - 1, col))) ;
+    );
+let e2(row, col, next_row, next_col ;) =
+    pipes
+    | map(
+        row,
+        col,
+        if(code == 124, row + 1, if(code == 74, row - 1, if(code == 55, row + 1, row))),
+        if(code == 45, col + 1, if(code == 70, col + 1, if(code == 76, col + 1, col))) ;
+    );
+let r1(row, col, next_row, next_col ;) = e1 | map(next_row, next_col, row, col ;);
+let r2(row, col, next_row, next_col ;) = e2 | map(next_row, next_col, row, col ;);
+let scell(row, col ; code) = symbols | filter(code == 83);
+let s4(row, col, next_row, next_col ;) =
+    (
+        scell
+        | map(row, col, row + 1, col ;)
+    ) + (
+        scell
+        | map(row, col, row, col + 1 ;)
+    ) + (
+        scell
+        | map(row, col, row - 1, col ;)
+    ) + (
+        scell
+        | map(row, col, row, col - 1 ;)
+    );
+
+let symm(row, col ; next_row, next_col) =
+    e1 + e2 + r1 + r2 + s4
+    | count
+    | filter(count == 2)
+    | map(row, col ; next_row, next_col);
+-- (r1, c1 ; r2, c2), mutual links only
+
+reach: {
+    let next(row, col ;) = r as reached | join(symm as edge, (edge.next_row, edge.next_col ;));
+    var r(row, col ;) = (scell | map(row, col ;)) + next | distinct;
+}
+
+export "result" =
+    reach::r
+    | key(; 1)
+    | collect
+    | map(; fold(values, tuple(0, 0), (state, item) => tuple(1 - state[0], state[1] + state[0]))[1])
+    | arrange
+    | inspect(part1);

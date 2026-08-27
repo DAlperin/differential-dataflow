@@ -1,0 +1,34 @@
+-- AoC 2023 day 2 part 2: per game, max needed of each color; sum of products.
+-- max via min of (BIG - x), avoiding negatives.
+-- input 0: (game, set, green, red, blue)
+
+let raw(game, set, green, red, blue ;) = input 0;
+let maxg(game ; green) =
+    raw
+    | key(game ; 1000000 - green)
+    | as (game ; complement)
+    | min
+    | map(game ; 1000000 - complement);
+let maxr(game ; red) =
+    raw
+    | key(game ; 1000000 - red)
+    | as (game ; complement)
+    | min
+    | map(game ; 1000000 - complement);
+let maxb(game ; blue) =
+    raw
+    | key(game ; 1000000 - blue)
+    | as (game ; complement)
+    | min
+    | map(game ; 1000000 - complement);
+
+let gr(game ; product) = maxg as g | join(maxr as r, (g.game ; g.green * r.red));
+let power(game ; product) = gr as gr | join(maxb as b, (gr.game ; gr.product * b.blue));
+
+export "result" =
+    power
+    | key(; product)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

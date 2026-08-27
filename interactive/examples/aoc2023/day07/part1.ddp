@@ -1,0 +1,110 @@
+-- AoC 2023 day 7 part 1: rank hands (type, then card order); sum rank*bid.
+-- Type from the pairwise-equality count: 5oak=10 4oak=6 FH=4 3oak=3 2p=2 p=1 hi=0.
+-- input 0: (id, c1..c5, bid) charcodes
+
+let raw(id, c1, c2, c3, c4, c5, bid ;) = input 0;
+let hands(; id, kind, v1, v2, v3, v4, v5, bid) =
+    raw
+    | key(
+        ; id,
+        (c1 == c2) + (c1 == c3) + (c1 == c4) + (c1 == c5) + (c2 == c3) + (c2 == c4) + (c2 == c5)
+            + (c3 == c4) + (c3 == c5) + (c4 == c5),
+        if(
+            c1 < 58,
+            c1 - 48,
+            if(c1 == 84, 10, if(c1 == 74, 11, if(c1 == 81, 12, if(c1 == 75, 13, 14))))
+        ),
+        if(
+            c2 < 58,
+            c2 - 48,
+            if(c2 == 84, 10, if(c2 == 74, 11, if(c2 == 81, 12, if(c2 == 75, 13, 14))))
+        ),
+        if(
+            c3 < 58,
+            c3 - 48,
+            if(c3 == 84, 10, if(c3 == 74, 11, if(c3 == 81, 12, if(c3 == 75, 13, 14))))
+        ),
+        if(
+            c4 < 58,
+            c4 - 48,
+            if(c4 == 84, 10, if(c4 == 74, 11, if(c4 == 81, 12, if(c4 == 75, 13, 14))))
+        ),
+        if(
+            c5 < 58,
+            c5 - 48,
+            if(c5 == 84, 10, if(c5 == 74, 11, if(c5 == 81, 12, if(c5 == 75, 13, 14))))
+        ),
+        bid
+    );
+-- (; id, t, v1..v5, bid)
+
+let less(left_is_less, right_id ;) =
+    hands as left
+    | join(
+        hands as right,
+        (
+            if(
+                left.kind < right.kind,
+                1,
+                if(
+                    left.kind > right.kind,
+                    0,
+                    if(
+                        left.v1 < right.v1,
+                        1,
+                        if(
+                            left.v1 > right.v1,
+                            0,
+                            if(
+                                left.v2 < right.v2,
+                                1,
+                                if(
+                                    left.v2 > right.v2,
+                                    0,
+                                    if(
+                                        left.v3 < right.v3,
+                                        1,
+                                        if(
+                                            left.v3 > right.v3,
+                                            0,
+                                            if(
+                                                left.v4 < right.v4,
+                                                1,
+                                                if(
+                                                    left.v4 > right.v4,
+                                                    0,
+                                                    if(left.v5 < right.v5, 1, 0)
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            ),
+            right.id ;
+        )
+    );
+-- key (left_is_less, right_id)
+
+let ranks(id ; count) =
+    less
+    | filter(left_is_less == 1)
+    | map(right_id ;)
+    | count;
+-- (id ; #smaller)
+
+let bids(id ; bid) = hands | map(id ; bid);
+
+-- ranks misses the weakest hand (zero smaller); add every bid once instead.
+let above(id ; winnings) = ranks as rank | join(bids as wager, (rank.id ; rank.count * wager.bid));
+
+export "result" =
+    above + bids
+    | key(; winnings)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

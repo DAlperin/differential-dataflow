@@ -1,0 +1,111 @@
+-- AoC 2023 day 10 part 2: cells enclosed by the loop. Diagonal parity walk:
+-- Enclosed(r+1,c+1) = Enclosed(r,c) toggled by loop pipes J - | F at (r,c).
+-- (The slt resolves S to '???', which never toggles; we mirror that.)
+-- input 0: (row, col, code), 1-indexed
+
+let raw(row, col, code ;) = input 0;
+let symbols(row, col ; code) = raw | key(row, col ; code);
+let pipes(row, col ; code) = symbols | filter(code != 46 && code != 83);
+
+let e1(row, col, next_row, next_col ;) =
+    pipes
+    | map(
+        row,
+        col,
+        if(code == 124, row - 1, if(code == 70, row + 1, if(code == 76, row - 1, row))),
+        if(code == 45, col - 1, if(code == 74, col - 1, if(code == 55, col - 1, col))) ;
+    );
+let e2(row, col, next_row, next_col ;) =
+    pipes
+    | map(
+        row,
+        col,
+        if(code == 124, row + 1, if(code == 74, row - 1, if(code == 55, row + 1, row))),
+        if(code == 45, col + 1, if(code == 70, col + 1, if(code == 76, col + 1, col))) ;
+    );
+let r1(row, col, next_row, next_col ;) = e1 | map(next_row, next_col, row, col ;);
+let r2(row, col, next_row, next_col ;) = e2 | map(next_row, next_col, row, col ;);
+let scell(row, col ; code) = symbols | filter(code == 83);
+let s4(row, col, next_row, next_col ;) =
+    (
+        scell
+        | map(row, col, row + 1, col ;)
+    ) + (
+        scell
+        | map(row, col, row, col + 1 ;)
+    ) + (
+        scell
+        | map(row, col, row - 1, col ;)
+    ) + (
+        scell
+        | map(row, col, row, col - 1 ;)
+    );
+
+let symm(row, col ; next_row, next_col) =
+    e1 + e2 + r1 + r2 + s4
+    | count
+    | filter(count == 2)
+    | map(row, col ; next_row, next_col);
+
+reach: {
+    let next(row, col ;) = r as reached | join(symm as edge, (edge.next_row, edge.next_col ;));
+    var r(row, col ;) = (scell | map(row, col ;)) + next | distinct;
+}
+let loop(row, col ;) = reach::r;
+-- key (r, c) of loop cells (incl. S)
+
+-- loop cells whose ORIGINAL symbol toggles parity (S resolves to '???': never)
+let toggles(row, col ;) =
+    loop as loop
+    | join(symbols as symbol, (loop.row, loop.col ; symbol.code))
+    | as (row, col ; code)
+    | filter(or(or(code == 74, code == 45), or(code == 124, code == 70)))
+    | map(row, col ;);
+
+status: {
+    let cur(row, col ; enclosed) =
+        (
+            st
+            | map(row, col ; enclosed)
+        ) as state
+        | join(symbols as symbol, (state.row, state.col ; state.enclosed));
+    -- in-grid status cells (r, c ; e)
+    let tog(row, col, enclosed ;) =
+        cur as state
+        | join(toggles as toggle, (state.row + 1, state.col + 1, 1 - state.enclosed ;));
+    let matched(row, col ; enclosed) =
+        cur as state
+        | join(toggles as toggle, (state.row, state.col ; state.enclosed));
+    let nontog(row, col, enclosed ;) = (cur - matched) | map(row + 1, col + 1, enclosed ;);
+    var st(row, col, enclosed ;) =
+        (
+            symbols
+            | filter(or(row == 1, col == 1))
+            | map(row, col, 0 ;)
+        ) + tog + nontog
+        | distinct;
+}
+
+let enclosed(row, col ;) =
+    status::st
+    | filter(enclosed == 1)
+    | map(row, col ;);
+
+-- pipe = reach minus S cells with no symm out-edge (slt keeps those countable)
+let ssrc(row, col ;) =
+    symm
+    | map(row, col ;)
+    | distinct;
+let scellk(row, col ;) = scell | map(row, col ;);
+let isoS(row, col ;) = scellk - (scellk as start | join(ssrc as linked, (start.row, start.col ;)));
+let pipe(row, col ;) = loop - isoS;
+
+-- set-minus needs an anti-join: bare `-` is multiset subtraction and lets
+-- non-enclosed pipe cells cancel unrelated enclosed cells in the count.
+let enc_on_pipe(row, col ;) = enclosed as cell | join(pipe as pipe, (cell.row, cell.col ;));
+export "result" =
+    (enclosed - enc_on_pipe)
+    | key(;)
+    | count
+    | arrange
+    | inspect(part2);

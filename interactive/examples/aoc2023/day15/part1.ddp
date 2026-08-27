@@ -1,0 +1,87 @@
+-- AoC 2023 day 15 part 1: HASH each command; sum. h = ((h+c)*17) % 256.
+-- No % operator: modulo done relationally (cross join a k-table, keep the
+-- residue in [0,256)).
+-- input 0: (r, pos, code), 1-indexed
+
+let raw(row, pos, code ;) = input 0;
+let chars(row, pos ; code) = raw | key(row, pos ; code);
+let lens(row ; length) =
+    chars
+    | map(row ;)
+    | count;
+
+let ktab(; k) =
+    chars
+    | key(;)
+    | distinct
+    | flatmap(
+        list(
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33
+        )
+    )
+    | key(; item);
+-- (; k)
+
+hash: {
+    let t(; row, pos, total) =
+        (
+            st
+            | map(row, pos + 1 ; hash)
+            | as (row, pos ; hash)
+        ) as state
+        | join(chars as char, (; state.row, state.pos, (state.hash + char.code) * 17));
+    -- (; r, i, t)
+    let next(row, pos, hash ;) =
+        t as total
+        | join(ktab as multiple, (total.row, total.pos, total.total - 256 * multiple.k ;))
+        | as (row, pos, hash ;)
+        | filter(hash >= 0 && hash < 256);
+    var st(row, pos, hash ;) = (lens | map(row, 0, 0 ;)) + next | distinct;
+}
+
+export "result" =
+    (
+        hash::st
+        | map(row ; pos, hash)
+    ) as state
+    | join(lens as length, (state.row ; state.pos, state.hash, length.length))
+    | as (row ; pos, hash, length)
+    | filter(pos == length)
+    | key(; hash)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

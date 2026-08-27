@@ -1,0 +1,32 @@
+-- AoC 2023 day 1 part 1: per line, first digit * 10 + last digit; sum.
+-- input 0: (line, pos, charcode)
+
+let raw(line, pos, code ;) = input 0;
+let digits(line ; pos, digit) =
+    raw
+    | filter(code >= 48 && code <= 57)
+    | key(line ; pos, code - 48);
+-- (line ; pos, digit)
+
+let first(line ; digit) =
+    digits
+    | min
+    | map(line ; digit);
+let last(line ; digit) =
+    digits
+    | map(line ; 0 - pos, digit)
+    | min
+    | map(line ; digit);
+
+let calib(line ; value) =
+    first as first
+    | join(last as last, (first.line ; first.digit * 10 + last.digit));
+-- (line ; value)
+
+export "result" =
+    calib
+    | key(; value)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);

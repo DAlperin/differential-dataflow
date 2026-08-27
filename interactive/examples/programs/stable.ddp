@@ -12,4 +12,8 @@ matching: {
     var removals = removals + by_a - props | arrange;
 }
 
-export "result" = matching::props | key(;) | arrange | inspect(total);
+export "result" =
+    matching::props
+    | key(;)
+    | arrange
+    | inspect(total);

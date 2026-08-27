@@ -1,0 +1,36 @@
+-- AoC 2023 day 6: product over races of #{hold t : t*(time-t) > dist}.
+-- No sqrt/div in DDIR: enumerate hold times by fixpoint instead of the
+-- SQL's closed-form quadratic (which the slt itself computes two ways,
+-- disagreeing by float drift; enumeration is exact).
+-- input 0: (time, distance)
+
+let raw(time, distance ;) = input 0;
+let races(time ; distance) = raw | key(time ; distance);
+
+cands: {
+    let step(time, hold ;) =
+        c
+        | filter(hold + 1 < time)
+        | map(time, hold + 1 ;);
+    var c(time, hold ;) = (races | map(time, 1 ;)) + step | distinct;
+}
+
+let wins(time ; wins) =
+    (
+        cands::c
+        | map(time ; hold)
+    ) as candidate
+    | join(races as race, (candidate.time, candidate.hold, race.distance ;))
+    | as (time, hold, distance ;)
+    | filter(hold * (time - hold) > distance)
+    | map(time ;)
+    | count;
+-- (time ; n_wins)
+
+export "result" =
+    wins
+    | key(; wins)
+    | collect
+    | map(; fold(values, 1, (product, item) => product * item[0]))
+    | arrange
+    | inspect(part1);

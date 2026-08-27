@@ -1,0 +1,44 @@
+-- AoC 2023 day 5 part 1: chain each seed through 7 remapping stages; min.
+-- input 0: tagged rows -- (0, seed) | (1, stage, dst, src, len)
+
+let raw(tag, a, b, c, d ;) = input 0;
+let seeds(stage, index ;) =
+    raw
+    | filter(tag == 0)
+    | key(0, a ;);
+let entries(stage ; dst, src, length) =
+    raw
+    | filter(tag == 1)
+    | key(a ; b, c, d);
+-- (stage ; dst, src, len)
+
+chain: {
+    let cur(stage, index ;) = active | filter(stage <= 6);
+    let cands(stage, index, dst, src, length ;) =
+        (
+            cur
+            | map(stage ; index)
+        ) as current
+        | join(
+            entries as entry,
+            (current.stage, current.index, entry.dst, entry.src, entry.length ;)
+        )
+        | as (stage, index, dst, src, length ;)
+        | filter(src <= index && index < src + length);
+    -- key (stage, idx, dst, src, len)
+    let mapped(stage, index ;) = cands | map(stage + 1, index + dst - src ;);
+    let covered(stage, index ;) =
+        cands
+        | map(stage, index ;)
+        | distinct;
+    let unmapped(stage, index ;) = (cur - covered) | map(stage + 1, index ;);
+    var active(stage, index ;) = seeds + mapped + unmapped | distinct;
+}
+
+export "result" =
+    chain::active
+    | filter(stage == 7)
+    | key(; index)
+    | min
+    | arrange
+    | inspect(part1);

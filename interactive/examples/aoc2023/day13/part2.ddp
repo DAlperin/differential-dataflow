@@ -1,0 +1,85 @@
+-- AoC 2023 day 13 part 2: axes with EXACTLY ONE mismatched mirrored cell
+-- pair. Sum 100*(a-1) for rows + (c-1) for cols.
+-- input 0: (block, row, col, code), 1-indexed
+
+let raw(block, row, col, code ;) = input 0;
+let cells(block, row, col ; code) = raw | key(block, row, col ; code);
+let cb(block ; row, col, code) = cells | map(block ; row, col, code);
+
+-- row axes
+let rcand(block, axis ;) =
+    cells
+    | map(block, row ;)
+    | distinct;
+let u1(block, mirror, col ; axis, row, code) =
+    (
+        rcand
+        | map(block ; axis)
+    ) as candidate
+    | join(
+        cb as cell,
+        (
+            candidate.block,
+            2 * candidate.axis - 1 - cell.row,
+            cell.col ;
+            candidate.axis,
+            cell.row,
+            cell.code
+        )
+    );
+-- (b, y, c ; a, x, s)
+let rmis(block, axis ; count) =
+    u1 as left
+    | join(
+        cells as right,
+        (left.block, left.axis ; (left.row < left.mirror) && not(left.code == right.code))
+    )
+    | as (block, axis ; mismatch)
+    | filter(mismatch == 1)
+    | map(block, axis ;)
+    | count
+    | filter(count == 1);
+-- (b, a ; 1): exactly one smudge
+let rscore(; score) = rmis | key(; 100 * (axis - 1));
+
+-- column axes
+let ccand(block, axis ;) =
+    cells
+    | map(block, col ;)
+    | distinct;
+let v1(block, row, mirror ; axis, col, code) =
+    (
+        ccand
+        | map(block ; axis)
+    ) as candidate
+    | join(
+        cb as cell,
+        (
+            candidate.block,
+            cell.row,
+            2 * candidate.axis - 1 - cell.col ;
+            candidate.axis,
+            cell.col,
+            cell.code
+        )
+    );
+-- (b, r, y ; a, x, s)
+let cmis(block, axis ; count) =
+    v1 as left
+    | join(
+        cells as right,
+        (left.block, left.axis ; (left.col < left.mirror) && not(left.code == right.code))
+    )
+    | as (block, axis ; mismatch)
+    | filter(mismatch == 1)
+    | map(block, axis ;)
+    | count
+    | filter(count == 1);
+let cscore(; score) = cmis | key(; axis - 1);
+
+export "result" =
+    rscore + cscore
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part2);

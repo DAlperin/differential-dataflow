@@ -1,0 +1,99 @@
+-- AoC 2023 day 5 part 2: seed RANGES through the 7 stages; min location.
+-- Ranges split into mapped intersections and identity holes each stage.
+-- input 0: tagged rows -- (0, start, len) | (1, stage, dst, src, len)
+
+let raw(tag, a, b, c, d ;) = input 0;
+let seeds(stage, start, end ;) =
+    raw
+    | filter(tag == 0)
+    | key(0, a, a + b ;);
+let entries(stage ; dst, src, length) =
+    raw
+    | filter(tag == 1)
+    | key(a ; b, c, d);
+
+ranges: {
+    let cur(stage, start, end ;) = active | filter(stage <= 6);
+    -- key (stage, s, e)
+
+    let isect(stage, start, end, clip_start, clip_end, dst, src ;) =
+        (
+            cur
+            | map(stage ; start, end)
+        ) as interval
+        | join(
+            entries as entry,
+            (interval.stage, interval.start, interval.end, entry.dst, entry.src, entry.length ;)
+        )
+        | as (stage, start, end, dst, src, length ;)
+        | map(
+            stage,
+            start,
+            end,
+            if(start > src, start, src),
+            if(end < src + length, end, src + length),
+            dst,
+            src ;
+        )
+        | as (stage, start, end, clip_start, clip_end, dst, src ;)
+        | filter(clip_start < clip_end);
+    -- key (stage, s, e, cs, ce, dst, src)
+
+    let mapped(stage, start, end ;) =
+        isect
+        | map(stage + 1, clip_start + dst - src, clip_end + dst - src ;);
+
+    -- candidate hole starts per interval I=(stage,s,e): s and every ce
+    let cand(stage, start, end, hole_start ;) =
+        (
+            cur
+            | map(stage, start, end, start ;)
+        ) + (
+            isect
+            | map(stage, start, end, clip_end ;)
+        )
+        | distinct;
+    -- key (stage, s, e, h)
+
+    let csets(stage, start, end ; clip_start) = isect | map(stage, start, end ; clip_start);
+    -- (I ; cs)
+
+    let pairs(stage, start, end, hole_start ; clip_start) =
+        (
+            cand
+            | map(stage, start, end ; hole_start)
+        ) as hole
+        | join(
+            csets as clips,
+            (hole.stage, hole.start, hole.end, hole.hole_start ; clips.clip_start)
+        )
+        | as (stage, start, end, hole_start ; clip_start)
+        | filter(clip_start >= hole_start);
+    -- (I, h ; cs) for cs >= h
+
+    let hend(stage, start, end, hole_start ; hole_end) = pairs | min;
+    let holes_bounded(stage, start, end ;) =
+        hend
+        | filter(hole_start < hole_end)
+        | map(stage + 1, hole_start, hole_end ;);
+
+    let withcs(stage, start, end, hole_start ;) =
+        pairs
+        | map(stage, start, end, hole_start ;)
+        | distinct;
+    let nocs(stage, start, end, hole_start ;) = cand - withcs;
+    let holes_tail(stage, start, end ;) =
+        nocs
+        | filter(hole_start < end)
+        | map(stage + 1, hole_start, end ;);
+
+    var active(stage, start, end ;) = seeds + mapped + holes_bounded + holes_tail | distinct;
+}
+
+export "result" =
+    ranges::active
+    | filter(stage == 7)
+    | key(; start)
+    | min
+    | arrange
+    | inspect(part2);

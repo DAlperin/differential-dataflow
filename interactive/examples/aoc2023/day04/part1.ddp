@@ -1,0 +1,23 @@
+-- AoC 2023 day 4 part 1 (slt semantics): per card, numbers appearing >1
+-- time across all 35 slots; points = 2^(k-1); sum.
+-- input 0: (card, side, idx, value)
+
+let raw(card, side, index, value ;) = input 0;
+let dups(card, value ; occurrences) =
+    raw
+    | key(card, value ;)
+    | count
+    | filter(count > 1);
+let points(card ; points) =
+    dups
+    | map(card ; value)
+    | collect
+    | map(card ; fold(values, 0, (points, item) => if(points == 0, 1, points * 2)));
+
+export "result" =
+    points
+    | key(; points)
+    | collect
+    | map(; fold(values, 0, (sum, item) => sum + item[0]))
+    | arrange
+    | inspect(part1);
