@@ -187,6 +187,26 @@ where
 
 You can leave off the rounds, or any suffix really, to watch it just run for a while.
 
+## Formatting `.ddp` programs
+
+`ddp_fmt` is a syntax-aware formatter for the pipe concrete language. It
+preserves comments and blank-line groupings, breaks long assignments and
+pipelines at a default width of 100 columns, and is idempotent.
+
+```console
+# Print one formatted file.
+cargo run -p interactive --example ddp_fmt -- examples/programs/reach.ddp
+
+# Rewrite files in place.
+cargo run -p interactive --example ddp_fmt -- --write examples/programs/*.ddp
+
+# Suitable for CI; exits nonzero and lists files that would change.
+cargo run -p interactive --example ddp_fmt -- --check examples/programs/*.ddp
+
+# Standard input is accepted when no file is supplied.
+cargo run -p interactive --example ddp_fmt -- --width 80 < program.ddp
+```
+
 ## Status
 
 This is a research project, primarily for personal learning at this point.
