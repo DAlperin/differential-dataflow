@@ -10,45 +10,140 @@ This project looks at isolating an interpretable core, which lays the groundwork
 
 ## An example: reachability
 
-Here's an example that performs graph reachability:
+This program repeatedly follows `edges` from a set of `roots`:
 
-```
-let edges = input 0 | key($0[0] ; $0[1]);
-let roots = input 1 | key($0[0] ;);
+```ddp
+let raw(src, dst ;) = input 0;
+let edges(src ; dst) = raw | key(src ; dst);
+let roots(node ;) = input 1;
 
 reach: {
-    let label = reach | join(edges, ($2 ;));
-    var reach = roots + label | distinct;
+    let step(node ;) = reachable as reached
+        | join(edges as edge, (edge.dst ;));
+    var reachable(node ;) = roots + step | distinct;
 }
 
-result reach::reach | key(;) | arrange | inspect(total);
+export "result" = reach::reachable | arrange | inspect(reachable);
 ```
 
-Informally, this computation starts from graph `edges` and nodes `roots`, and repeatedly expands a set of nodes that can be reached from each root.
-The details of this example are somewhat arbitrary, but the `let`, `var`, and `{ .. }` bits are quite important.
-Everything else does have a role, but what they do and how they are expressed is intentionally fluid.
-If you are familiar with differential dataflow, they correspond to various of its transformation operators.
+`reachable` is a feedback variable. It begins empty and is synchronously
+updated until the equations in `reach` reach a fixed point.
 
-## Syntax and Semantics
+## The `.ddp` language
 
-Programs in DDIR are structured as a tree of nested "iterative scopes".
-Within each scope one can
+`.ddp` is the pipe-oriented concrete syntax for DDIR. A collection contains
+differential updates to `(key ; value)` pairs. Keys and values are tuples;
+their update times and integer multiplicities are maintained by the runtime
+and do not appear in ordinary DDP expressions.
 
-1. let-bind names to expressions,
-2. name and bind iteration variables,
-3. create further nested scopes.
+### Relations and field names
 
-The expression language is on collections of data, and involves differential's relatively few operators: join, reduce, concat, and a surprisingly general flatmap operator.
-The particular details of the expression language are evolving, and the intent is to let anyone pick their favorite concrete syntax.
+A binding may declare names for the fields on both sides of the semicolon:
 
-The intended semantics assign values to the names in each scope through an iterative process:
+```ddp
+let raw(src, dst, weight ;) = input 0;
+let edges(src ; dst, weight) = raw | key(src ; dst, weight);
+let nodes(node ;) = edges | map(src ;) + edges | map(dst ;);
+```
 
-1. Initially, each variable is the empty collection.
-2. Repeatedly, all variables synchronously update to new values, as a function of their prior values.
-3. Eventually, the value of each named variable is its fixed point under this process.
+The general shape is `let relation(key_fields ; value_fields) = expression;`.
+Either field list may be empty. `var` declarations use the same syntax.
+Names are compile-time surface information: they are resolved to tuple paths
+during parsing and do not add columns or change the IR. All relation headers
+are collected before expression bodies are parsed, so forward and recursive
+references are independent of statement order.
 
-References between scopes are resolved at their least common ancestor.
-A reference sees the converged value as observed from the ancestor scope.
+Bare projected fields retain their names. Use a declaration header or an
+intermediate `| as (key_fields ; value_fields)` when a projection computes or
+renames fields:
+
+```ddp
+let shifted(row, col ; code) = cells
+    | map(row, col + 1 ; code)
+    | as (row, col ; code);
+```
+
+Nested tuple patterns are allowed, and `_` leaves a field unnamed. Field names
+must be unique within a relation shape.
+
+### Collection expressions
+
+Sources are `input N`, `import "name"`, a local relation name, or a child-scope
+reference such as `reach::reachable`. Parentheses group collection expressions.
+
+The main operators are:
+
+| Syntax | Meaning |
+|---|---|
+| `rows \| map(keys ; values)` | Project each row to a new key and value. `key` is an alias for `map`. |
+| `rows \| filter(condition)` | Retain rows whose scalar condition is nonzero. |
+| `left \| join(right, (keys ; values))` | Equijoin the collections on their complete current keys, then project the matching pair. |
+| `rows \| min` | Keep the least value for each key. |
+| `rows \| distinct` | Keep one occurrence of each key and replace its value with `()`. |
+| `rows \| count` | Emit the positive net multiplicity for each key as the value field `count`. |
+| `rows \| collect` | Gather each key's values, including multiplicity, into the list-valued field `values`. |
+| `rows \| flatmap(list_term)` | Emit one row per list item, with value fields `position` and `item`. |
+| `rows \| arrange` | Request an indexed representation; the logical collection is unchanged. |
+| `rows \| inspect(label)` | Print updates under `label` and pass the collection through. |
+
+`a + b` concatenates differential updates. `a - b` concatenates `a` with
+negated updates from `b`; it is multiset subtraction, not set difference.
+
+A join sees the common key plus both values. Relation aliases make the origin
+of fields explicit and are required when an unqualified name is ambiguous:
+
+```ddp
+let paths(src ; dst) = (edges | map(dst ; src)) as first
+    | join(edges as second, (first.src ; second.dst));
+```
+
+Aliases are local to the expression and likewise disappear during parsing.
+
+### Scalars
+
+Scalar expressions can refer to fields by name, or by `alias.field` inside a
+join. They support integer literals, `+`, `-`, `*`, comparisons, `&&`, unary
+negation, indexing (`value[0]`), and these principal forms:
+
+```ddp
+if(condition, then_value, else_value)
+tuple(a, b)
+list(a, b)
+fold(values, 0, (sum, item) => sum + item[0])
+```
+
+Other builtins include `or`, `not`, `len`, `proj`, `hash`, `inject`/`variant`,
+and `istag`. Algebraic values can be given constructors and pattern matched:
+
+```ddp
+con Pair(2) = 0;
+let sums(id ; sum) = pairs
+    | map(id ; case pair { Pair(left, right) => left + right, _ => 0 });
+```
+
+The legacy positional spellings remain accepted: linear operators expose `$0`
+as the key and `$1` as the value; joins additionally expose the right value as
+`$2`. Legacy fold bodies use `^0` for the item and `^1` for the accumulator.
+
+### Bindings, scopes, and recursion
+
+`let name = expression;` gives a collection expression a reusable name.
+`var name = expression;` defines feedback within its nearest scope. A nested
+scope is written `name: { ... }`, and an enclosing scope reads one of its
+bindings as `name::binding`.
+
+All `var`s in a scope start as empty collections and update synchronously from
+the previous iteration until the scope reaches a fixed point. References
+between scopes are resolved at their least common ancestor; an outer scope sees
+a child binding only after the child has converged. Root outputs use:
+
+```ddp
+export "result-name" = expression;
+```
+
+The less common `enter_at(term)` and `lift_iter` operators manipulate iterative
+timestamps directly. Their detailed contracts live in the pipe parser and
+lowering documentation; most programs should not need them.
 
 ## Design goals
 

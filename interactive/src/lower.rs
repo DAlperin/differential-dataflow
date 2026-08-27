@@ -356,6 +356,28 @@ mod tree_tests {
     }
 
     #[test]
+    fn lowers_persisted_field_names() {
+        let src = r#"
+            let raw(src, dst ;) = input 0;
+            let edges(src ; dst) = raw | key(src ; dst);
+            let roots(node ;) = raw | key(src ;);
+            let degrees(node ; count) = edges | map(src ;) | count;
+            reach: {
+                let proposals(node ;) = reach as r | join(edges as e, (e.dst ;));
+                var reach(node ;) = roots + proposals | distinct;
+            }
+            export "result" = reach::reach as reached
+                | join(degrees as degree, (; reached.node + degree.count))
+                | collect
+                | map(; fold(values, 0, (sum, item) => sum + item[0]));
+        "#;
+        let prog = lower_tree(parse(src));
+        assert_eq!(subs(&prog.root).len(), 1);
+        assert_eq!(subs(&prog.root)[0].vars.len(), 1);
+        assert_eq!(prog.root.exports.len(), 1);
+    }
+
+    #[test]
     fn lowers_two_level_nesting_with_transitive_import() {
         // root -> outer -> inner, with `i` (a root input) used only deep in inner.
         let src = "\
