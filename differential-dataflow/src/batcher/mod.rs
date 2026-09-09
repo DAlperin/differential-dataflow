@@ -3,6 +3,7 @@
 use timely::progress::frontier::AntichainRef;
 
 pub mod merge;
+pub mod asynchronous;
 
 /// A type capable of accepting containers of updates, and carving them out by time as batches.
 ///

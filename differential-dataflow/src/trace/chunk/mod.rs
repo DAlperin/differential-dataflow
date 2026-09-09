@@ -45,6 +45,7 @@ use crate::trace::implementations::spine_fueled::SpineBatch;
 
 pub mod vec;
 pub mod cursor;
+pub mod asynchronous;
 
 pub use cursor::{ChunkBatchCursor, NavigableChunk};
 
