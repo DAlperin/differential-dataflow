@@ -2,7 +2,10 @@ use std::collections::VecDeque;
 use std::task::{Context, Poll, Waker};
 
 use differential_dataflow::batcher::asynchronous::Merger as ChainMerger;
+use differential_dataflow::trace::asynchronous::{MergeStatus, Merger};
+use differential_dataflow::trace::chunk::asynchronous::ChunkBatchMerger;
 use differential_dataflow::trace::chunk::asynchronous::{AsyncChunk, ChunkMerger};
+use differential_dataflow::trace::chunk::ChunkBatch;
 use differential_dataflow::trace::chunk::{vec::VecChunk, Chunk};
 use timely::container::PushInto;
 use timely::progress::{frontier::AntichainRef, Antichain};
@@ -245,9 +248,12 @@ fn batcher_resumes_insertion_and_reports_consolidated_retained_frontier() {
             .poll_extract(Antichain::new().borrow(), cx)
             .map(|value| result = Some(value))
     });
-    let (batch, frontier) = result.take().unwrap();
-    assert_eq!(rows(&batch.unwrap().chunks), vec![((3, ()), 7, 1)]);
-    assert!(frontier.is_empty());
+    let (remaining_batch, remaining_frontier) = result.take().unwrap();
+    assert_eq!(
+        rows(&remaining_batch.unwrap().chunks),
+        vec![((3, ()), 7, 1)]
+    );
+    assert!(remaining_frontier.is_empty());
 }
 
 #[test]
@@ -276,4 +282,72 @@ fn insertion_cannot_interrupt_a_pending_chunker_flush() {
         .poll_extract(Antichain::from_elem(3).borrow(), &mut cx)
         .is_pending());
     let _ = batcher.poll_insert(&mut input, &mut cx);
+}
+
+#[test]
+fn batch_merge_resumes_each_phase_after_consuming_input() {
+    let a = ChunkBatch {
+        chunks: vec![chunk(&[(0, 0, 1), (1, 0, 2)]), chunk(&[(2, 0, 1)])],
+    };
+    let b = ChunkBatch {
+        chunks: vec![chunk(&[(0, 1, -1), (1, 1, 3)]), chunk(&[(3, 1, 1)])],
+    };
+    let mut merge = ChunkBatchMerger::new(&a, &b, Antichain::from_elem(2).borrow());
+    let mut fuel = 1;
+    let mut yields = 0;
+    finish(|cx| match merge.poll_work(&a, &b, cx, &mut fuel) {
+        Poll::Pending => {
+            yields += 1;
+            Poll::Pending
+        }
+        Poll::Ready(MergeStatus::InProgress) => {
+            assert!(fuel <= 0);
+            fuel = 1;
+            Poll::Pending
+        }
+        Poll::Ready(MergeStatus::Complete) => Poll::Ready(()),
+    });
+    assert!(yields >= 3);
+    assert_eq!(
+        rows(&merge.done().unwrap().chunks),
+        vec![((1, ()), 2, 5), ((2, ()), 2, 1), ((3, ()), 2, 1)]
+    );
+}
+
+#[test]
+fn batch_merge_does_not_begin_io_without_fuel() {
+    let a = ChunkBatch::new(vec![chunk(&[(0, 0, 1)])]);
+    let b = ChunkBatch::new(vec![chunk(&[(0, 1, -1)])]);
+    let mut merger = ChunkBatchMerger::new(&a, &b, Antichain::from_elem(2).borrow());
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut fuel = 0;
+    assert_eq!(
+        merger.poll_work(&a, &b, &mut cx, &mut fuel),
+        Poll::Ready(MergeStatus::InProgress)
+    );
+    fuel = 1;
+    assert!(merger.poll_work(&a, &b, &mut cx, &mut fuel).is_pending());
+    assert_eq!(fuel, 1, "waiting for a primitive consumed fuel");
+    finish(
+        |context| match merger.poll_work(&a, &b, context, &mut fuel) {
+            Poll::Ready(MergeStatus::Complete) => Poll::Ready(()),
+            Poll::Ready(MergeStatus::InProgress) => {
+                fuel = 1;
+                Poll::Pending
+            }
+            Poll::Pending => Poll::Pending,
+        },
+    );
+    assert!(merger.done().is_none());
+}
+
+#[test]
+#[should_panic(expected = "batch merge is not complete")]
+fn pending_merge_cannot_publish_partial_output() {
+    let a = ChunkBatch::new(vec![chunk(&[(0, 0, 1)])]);
+    let b = ChunkBatch::new(vec![chunk(&[(0, 1, -1)])]);
+    let mut merger = ChunkBatchMerger::new(&a, &b, Antichain::from_elem(2).borrow());
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(merger.poll_work(&a, &b, &mut cx, &mut 1).is_pending());
+    let _ = merger.done();
 }

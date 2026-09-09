@@ -11,6 +11,7 @@ pub mod chunk;
 pub mod cursor;
 pub mod description;
 pub mod implementations;
+pub mod asynchronous;
 pub mod wrappers;
 
 use timely::progress::{Antichain, frontier::AntichainRef};

@@ -6,6 +6,7 @@
 //! returning `Pending`.
 
 use super::{Chunk, ChunkBatch};
+use crate::lattice::Lattice;
 use std::collections::VecDeque;
 use timely::progress::{frontier::AntichainRef, Antichain};
 
@@ -263,9 +264,9 @@ impl<C: AsyncChunk + Default + 'static> crate::batcher::asynchronous::Merger for
                         &mut work.shipped
                     ));
                     if done {
-                        let work = self.extract.take().unwrap();
-                        ship.extend(work.shipped);
-                        kept.extend(work.kept);
+                        let finished = self.extract.take().unwrap();
+                        ship.extend(finished.shipped);
+                        kept.extend(finished.kept);
                         return Poll::Ready(());
                     }
                     work.phase = ExtractPhase::Choose;
@@ -276,5 +277,174 @@ impl<C: AsyncChunk + Default + 'static> crate::batcher::asynchronous::Merger for
 
     fn len(chunk: &C) -> usize {
         chunk.len()
+    }
+}
+
+impl<C: AsyncChunk + 'static> crate::trace::asynchronous::Batch for ChunkBatch<C> {
+    type Time = C::Time;
+    type Merger = ChunkBatchMerger<C>;
+
+    fn len(&self) -> usize {
+        self.chunks.iter().map(C::len).sum()
+    }
+}
+
+enum BatchMergePhase {
+    Choose,
+    Merge,
+    Account,
+    Advance,
+    Settle,
+}
+
+/// A pollable batch merger that merges updates and advances
+/// their times to the compaction frontier, a fuel-bounded step at a time.
+///
+/// Each step pipelines [`merge`](Chunk::merge) → [`advance`](Chunk::advance) →
+/// [`settle`](Chunk::settle) and settles its output, so a suspended merge holds only
+/// graded chunks. The sources are read by cloning (a cheap refcount bump) and must be
+/// supplied unchanged on every call.
+pub struct ChunkBatchMerger<C: AsyncChunk> {
+    /// Compaction frontier supplied at construction.
+    frontier: Antichain<C::Time>,
+    /// Input deques, refilled from the sources (clones) head-of-list at a time.
+    in1: VecDeque<C>,
+    in2: VecDeque<C>,
+    /// Next source chunk to clone into `in1` / `in2`.
+    idx1: usize,
+    idx2: usize,
+    /// `advance`'s input: the merge output plus advance's withheld carry at the front.
+    merged: VecDeque<C>,
+    /// `advance`'s output and `settle`'s input: merged-and-advanced chunks, with
+    /// settle's withheld sub-`TARGET` carry at the front.
+    advanced: VecDeque<C>,
+    /// `settle`'s output: the committed, graded result, grown by `work`. Graded at
+    /// every yield, so a suspended merge holds well-formed (spillable) chunk state.
+    settled: VecDeque<C>,
+    /// Set once both sources are drained and advance's and settle's final flushes ran.
+    complete: bool,
+    io: C::Pending,
+    phase: BatchMergePhase,
+    work: usize,
+    produced: VecDeque<C>,
+}
+
+impl<C> crate::trace::asynchronous::Merger<ChunkBatch<C>> for ChunkBatchMerger<C>
+where
+    C: AsyncChunk + 'static,
+    C::Time: timely::progress::Timestamp + Lattice + Ord + 'static,
+{
+    fn new(
+        source1: &ChunkBatch<C>,
+        source2: &ChunkBatch<C>,
+        frontier: AntichainRef<C::Time>,
+    ) -> Self {
+        Self {
+            frontier: frontier.to_owned(),
+            in1: VecDeque::new(),
+            in2: VecDeque::new(),
+            idx1: 0,
+            idx2: 0,
+            merged: VecDeque::new(),
+            advanced: VecDeque::new(),
+            settled: VecDeque::new(),
+            complete: false,
+            io: C::pending_for(&source1.chunks, &source2.chunks),
+            phase: BatchMergePhase::Choose,
+            work: 0,
+            produced: VecDeque::new(),
+        }
+    }
+
+    fn poll_work(
+        &mut self,
+        source1: &ChunkBatch<C>,
+        source2: &ChunkBatch<C>,
+        cx: &mut std::task::Context<'_>,
+        fuel: &mut isize,
+    ) -> std::task::Poll<crate::trace::asynchronous::MergeStatus> {
+        use crate::trace::asynchronous::MergeStatus;
+        use std::task::{ready, Poll};
+        loop {
+            match self.phase {
+                BatchMergePhase::Choose => {
+                    if self.complete {
+                        return Poll::Ready(MergeStatus::Complete);
+                    }
+                    if *fuel <= 0 {
+                        return Poll::Ready(MergeStatus::InProgress);
+                    }
+                    const BURST: usize = 8;
+                    while self.in1.len() < BURST && self.idx1 < source1.chunks.len() {
+                        self.in1.push_back(source1.chunks[self.idx1].clone());
+                        self.idx1 += 1;
+                    }
+                    while self.in2.len() < BURST && self.idx2 < source2.chunks.len() {
+                        self.in2.push_back(source2.chunks[self.idx2].clone());
+                        self.idx2 += 1;
+                    }
+                    if !self.in1.is_empty() && !self.in2.is_empty() {
+                        self.phase = BatchMergePhase::Merge;
+                    } else {
+                        if let Some(chunk) = self.in1.pop_front().or_else(|| self.in2.pop_front()) {
+                            self.produced.push_back(chunk);
+                        } else {
+                            self.complete = true;
+                        }
+                        self.phase = BatchMergePhase::Account;
+                    }
+                }
+                BatchMergePhase::Merge => {
+                    ready!(C::poll_merge(
+                        &mut self.io,
+                        cx,
+                        &mut self.in1,
+                        &mut self.in2,
+                        &mut self.produced
+                    ));
+                    self.phase = BatchMergePhase::Account;
+                }
+                BatchMergePhase::Account => {
+                    self.work = self.produced.iter().map(C::len).sum();
+                    self.merged.append(&mut self.produced);
+                    self.phase = BatchMergePhase::Advance;
+                }
+                BatchMergePhase::Advance => {
+                    ready!(C::poll_advance(
+                        &mut self.io,
+                        cx,
+                        &mut self.merged,
+                        self.frontier.borrow(),
+                        self.complete,
+                        &mut self.advanced
+                    ));
+                    self.phase = BatchMergePhase::Settle;
+                }
+                BatchMergePhase::Settle => {
+                    ready!(C::poll_settle(
+                        &mut self.io,
+                        cx,
+                        &mut self.advanced,
+                        self.complete,
+                        &mut self.settled
+                    ));
+                    *fuel -= self.work as isize;
+                    self.phase = BatchMergePhase::Choose;
+                }
+            }
+        }
+    }
+
+    fn done(self) -> Option<ChunkBatch<C>> {
+        assert!(
+            self.complete && matches!(self.phase, BatchMergePhase::Choose),
+            "batch merge is not complete"
+        );
+        debug_assert!(self.merged.is_empty() && self.advanced.is_empty());
+        if self.settled.is_empty() {
+            None
+        } else {
+            Some(ChunkBatch::new(self.settled.into()))
+        }
     }
 }
