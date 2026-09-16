@@ -182,6 +182,24 @@ pub trait Trace : TraceReader<Batch: Batch> {
     /// Exert merge effort, even without updates.
     fn exert(&mut self);
 
+    /// Exert merge effort bounded by what inserted updates and frontier advances
+    /// have funded.
+    ///
+    /// Exertion is otherwise granted per scheduling turn, and turns are not
+    /// proportional to input: an operator woken often while ingesting can lift
+    /// each new batch into its largest one. Implementations without an
+    /// accounting of funded effort exert unconditionally.
+    fn exert_funded(&mut self) {
+        self.exert();
+    }
+
+    /// Record one input frontier advance as funding for future effort.
+    ///
+    /// A quiet input still converges to the exertion policy's reduced form, at a
+    /// rate set by upstream progress rather than by scheduling. The default does
+    /// nothing.
+    fn fund_progress(&mut self) {}
+
     /// Sets the logic for exertion in the absence of updates.
     ///
     /// The function receives an iterator over batch levels, from large to small, as triples `(level, count, length)`,

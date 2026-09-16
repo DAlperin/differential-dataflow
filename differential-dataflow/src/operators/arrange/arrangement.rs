@@ -510,9 +510,16 @@ where
 
                 prev_frontier.clear();
                 prev_frontier.extend(frontier.frontier().iter().cloned());
+                writer.fund_progress();
             }
 
-            writer.exert();
+            // Optional effort is paid for by inserted updates and frontier advances
+            // while the input is open; only a closed input lifts that bound.
+            if frontier.frontier().is_empty() {
+                writer.exert();
+            } else {
+                writer.exert_funded();
+            }
         }
     });
 

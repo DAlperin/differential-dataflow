@@ -47,6 +47,20 @@ impl<Tr: Trace> TraceWriter<Tr> {
         }
     }
 
+    /// Exerts merge effort bounded by what inserted updates and frontier advances funded.
+    pub fn exert_funded(&mut self) {
+        if let Some(trace) = self.trace.upgrade() {
+            trace.borrow_mut().trace.exert_funded();
+        }
+    }
+
+    /// Records an input frontier advance as funding for future effort.
+    pub fn fund_progress(&mut self) {
+        if let Some(trace) = self.trace.upgrade() {
+            trace.borrow_mut().trace.fund_progress();
+        }
+    }
+
     /// Advances the trace by `batch`.
     ///
     /// The `hint` argument is either `None` in the case of an empty batch,
